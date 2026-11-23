@@ -10,6 +10,7 @@
 | THRESH's declare, ride to bust | 7.4 ± 0.1 | -2.7 ± 0.1 | 17.7 ± 0.2 | 0.549 | 0.29 | 1.9 | 0.85 | 1.00 |
 BARS MISS: THRESH − NEVER = 3.90 ± 0.95 · THRESH − ALWAYS = 0.21 ± 0.92 · declined 0.85 (≥ 0.25) · RANDOM − THRESH = -2.86 ± 0.83
 points sd: NEVER 6.6, THRESH 49.2 · mean banked pot 16.6 · largest tsumo per run: p50 3 · p90 31 · p99 255 · max 2047 · runs where one tsumo is ≥ half the points: 0.104
+is the tsumo call live? THRESH − (same declare, ride until bust or limit) = 6.62 ± 0.95 · share of THRESH's banks made by the limit: —
 THRESH answers per banked ride: 1:0.242 2:0.308 3:0.216 4:0.114 5:0.064 6:0.029 7:0.016 8:0.007 9:0.002 10:0.002 11:0.001
 
 ### doubling pot · limit none · lock true · skill 0.85 · stake 1 · picked on seeds 1000+ (2000 runs), confirmed on seeds 50000+ (10000 paired runs)
@@ -23,6 +24,7 @@ THRESH answers per banked ride: 1:0.242 2:0.308 3:0.216 4:0.114 5:0.064 6:0.029 
 | THRESH's declare, ride to bust | 5.7 ± 0.1 | -2.2 ± 0.1 | 15.6 ± 0.1 | 0.562 | 0.27 | 1.8 | 0.84 | 1.00 |
 BARS PASS: THRESH − NEVER = 0.81 ± 0.44 · THRESH − ALWAYS = 1.11 ± 0.38 · declined 0.84 (≥ 0.25) · RANDOM − THRESH = 0.00 ± 1.47
 points sd: NEVER 5.1, THRESH 23.5 · mean banked pot 10.6 · largest tsumo per run: p50 3 · p90 15 · p99 127 · max 1023 · runs where one tsumo is ≥ half the points: 0.070
+is the tsumo call live? THRESH − (same declare, ride until bust or limit) = 3.04 ± 0.44 · share of THRESH's banks made by the limit: —
 THRESH answers per banked ride: 1:0.291 2:0.326 3:0.201 4:0.095 5:0.052 6:0.023 7:0.007 8:0.004 9:0.001 10:0.001
 
 ### doubling pot · limit none · lock false · skill 0.95 · stake 1 · picked on seeds 1000+ (2000 runs), confirmed on seeds 50000+ (10000 paired runs)
@@ -36,6 +38,7 @@ THRESH answers per banked ride: 1:0.291 2:0.326 3:0.201 4:0.095 5:0.052 6:0.023 
 | THRESH's declare, ride to bust | 5.8 ± 0.1 | -4.3 ± 0.0 | 18.8 ± 0.2 | 0.567 | 0.57 | 4.3 | 0.57 | 1.00 |
 BARS MISS: THRESH − NEVER = 69.64 ± 103.63 · THRESH − ALWAYS = 33.46 ± 102.98 · declined 0.57 (≥ 0.25) · RANDOM − THRESH = -8.17 ± 6.72
 points sd: NEVER 6.6, THRESH 5287.3 · mean banked pot 78.9 · largest tsumo per run: p50 1 · p90 15 · p99 255 · max 524287 · runs where one tsumo is ≥ half the points: 0.109
+is the tsumo call live? THRESH − (same declare, ride until bust or limit) = 73.98 ± 103.63 · share of THRESH's banks made by the limit: —
 THRESH answers per banked ride: 1:0.607 2:0.209 3:0.092 4:0.043 5:0.022 6:0.011 7:0.008 8:0.004 9:0.002 10:0.001 11:0.001 12+:0.001
 
 ### doubling pot · limit none · lock false · skill 0.85 · stake 1 · picked on seeds 1000+ (2000 runs), confirmed on seeds 50000+ (10000 paired runs)
@@ -49,4 +52,5 @@ THRESH answers per banked ride: 1:0.607 2:0.209 3:0.092 4:0.043 5:0.022 6:0.011 
 | THRESH's declare, ride to bust | 6.0 ± 0.1 | -2.0 ± 0.0 | 16.2 ± 0.1 | 0.575 | 0.30 | 2.0 | 0.82 | 1.00 |
 BARS MISS: THRESH − NEVER = 1.62 ± 1.03 · THRESH − ALWAYS = -1.14 ± 3.75 · declined 0.82 (≥ 0.25) · RANDOM − THRESH = -1.41 ± 0.88
 points sd: NEVER 5.1, THRESH 53.2 · mean banked pot 16.5 · largest tsumo per run: p50 3 · p90 15 · p99 255 · max 2047 · runs where one tsumo is ≥ half the points: 0.044
+is the tsumo call live? THRESH − (same declare, ride until bust or limit) = 3.59 ± 1.03 · share of THRESH's banks made by the limit: —
 THRESH answers per banked ride: 1:0.371 2:0.326 3:0.152 4:0.067 5:0.043 6:0.019 7:0.012 8:0.003 9:0.002 10:0.002 11:0.002

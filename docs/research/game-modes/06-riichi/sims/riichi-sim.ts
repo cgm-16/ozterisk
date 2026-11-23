@@ -392,6 +392,7 @@ if (EXP === "double" || EXP === "limit") {
     const dA = meanCI(T.map((s, i) => s.points - A[i].points));
     const dN = meanCI(T.map((s, i) => s.points - never[i].points));
     const dX = meanCI(X.map((s, i) => s.points - T[i].points));
+    const dB = meanCI(T.map((s, i) => s.points - res[5][1][i].points));
     const sd = (a: Stats[]) => Math.sqrt(a.reduce((t, s) => t + (s.points - mean(a)) ** 2, 0) / (a.length - 1));
     const big = T.map((s) => s.maxBank).filter((m) => m > 0);
     const decided = T.filter((s) => s.points > 0 && s.maxBank >= s.points / 2).length / T.length;
@@ -401,6 +402,19 @@ if (EXP === "double" || EXP === "limit") {
     const pass = dN[0] - dN[1] > 0 && dA[0] - dA[1] > 0 && declined >= 0.25;
     console.log(`BARS ${pass ? "PASS" : "MISS"}: THRESH − NEVER = ${f(dN[0], 2)} ± ${f(dN[1], 2)} · THRESH − ALWAYS = ${f(dA[0], 2)} ± ${f(dA[1], 2)} · declined ${f(declined, 2)} (≥ 0.25) · RANDOM − THRESH = ${f(dX[0], 2)} ± ${f(dX[1], 2)}`);
     console.log(`points sd: NEVER ${f(sd(never), 1)}, THRESH ${f(sd(T), 1)} · mean banked pot ${f(sum(T, "banked") / Math.max(1, sum(T, "banks")), 1)} · largest tsumo per run: p50 ${pct(big, 0.5)} · p90 ${pct(big, 0.9)} · p99 ${pct(big, 0.99)} · max ${Math.max(...big)} · runs where one tsumo is ≥ half the points: ${f(decided, 3)}`);
+    console.log(`is the tsumo call live? THRESH − (same declare, ride until bust or limit) = ${f(dB[0], 2)} ± ${f(dB[1], 2)} · share of THRESH's banks made by the limit: ${limit ? f(kb[Math.min(limit, 12)] / kt, 3) : "—"}`);
     console.log(`THRESH answers per banked ride: ${kb.map((v, i) => (v ? `${i === 12 ? "12+" : i}:${f(v / kt, 3)}` : "")).filter(Boolean).join(" ")}`);
+  }
+}
+
+if (EXP === "tritail") {
+  // The draft's triangular pot, for comparison with the doubling runs: how big is a run's largest tsumo?
+  const pct = (xs: number[], p: number) => [...xs].sort((a, b) => a - b)[Math.min(xs.length - 1, Math.floor(p * xs.length))];
+  for (const skill of [0.95, 0.85]) {
+    const R: Rules = { stake: 1, cap: Infinity, lock: true, side: true };
+    const T = evaluate({ name: "THRESH q≥0.55 myopic×1", declare: (x) => x.q >= 0.55, bank: myopicBank(1, R) }, skill, R, RUNS, {}, 50000);
+    const big = T.map((s) => s.maxBank).filter((m) => m > 0);
+    const decided = T.filter((s) => s.points > 0 && s.maxBank >= s.points / 2).length / T.length;
+    console.log(`triangular · lock true · skill ${skill} · THRESH q≥0.55 myopic×1 · seeds 50000+ (${RUNS} runs): points ${f(sum(T, "points") / T.length, 2)} · mean banked pot ${f(sum(T, "banked") / Math.max(1, sum(T, "banks")), 1)} · runs with a tsumo ${f(big.length / T.length, 3)} · largest tsumo per run: p50 ${pct(big, 0.5)} · p90 ${pct(big, 0.9)} · p99 ${pct(big, 0.99)} · max ${Math.max(...big)} · runs where one tsumo is ≥ half the points: ${f(decided, 3)}`);
   }
 }

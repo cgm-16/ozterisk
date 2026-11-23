@@ -1,0 +1,2 @@
+triangular · lock true · skill 0.95 · THRESH q≥0.55 myopic×1 · seeds 50000+ (10000 runs): points 11.85 · mean banked pot 3.9 · runs with a tsumo 0.715 · largest tsumo per run: p50 3 · p90 10 · p99 15 · max 36 · runs where one tsumo is ≥ half the points: 0.127
+triangular · lock true · skill 0.85 · THRESH q≥0.55 myopic×1 · seeds 50000+ (10000 runs): points 8.35 · mean banked pot 3.6 · runs with a tsumo 0.583 · largest tsumo per run: p50 3 · p90 10 · p99 15 · max 28 · runs where one tsumo is ≥ half the points: 0.119

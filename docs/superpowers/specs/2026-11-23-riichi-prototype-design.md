@@ -1,10 +1,10 @@
 # Riichi prototype — design
 
 Date: 2026-11-23
-Status: approved in session; written spec awaiting review
+Status: approved by Ori, 2026-11-28
 Tracking: #197 (milestone `M9 — Riichi Prototype`)
 Research draft: `docs/research/game-modes/06-riichi/README.md` (cited below as "the draft")
-Decision record: the 2026-11-23 journal entry, in its own docs PR to `main`
+Decision record: `docs/journal/journal-2026-11-23.md`, on `main` by #211
 (#191's Allow, and the rulings in §2 here)
 Supersedes: the draft's pot schedule, its uncapped pot and its "never shown"
 playtest instrument. Amends nothing until the playtest passes; §9.3 lists the
@@ -74,7 +74,7 @@ call. A server collecting it is ruled out by AGENTS.md.
 
 **The feedback screen.** Riichi's calls are made in `feedback` and are about
 the rack, and in feedback the rack sits mostly below the fold on a 660 px
-phone. Measured on 600f2a5 in headless Chromium at 393 × 660, English, one
+phone. Measured on 75adbdb in headless Chromium at 393 × 660, English, one
 Endless run: feedback after a miss is 709 px tall with the rack at 549–685;
 after a correct answer, 767 px with the rack at 607–743. The strip adds about
 45 px more (an estimate). **Ori picked** reusing the discard scroll in
@@ -145,7 +145,7 @@ A delta against Endless:
 
 All from `docs/research/game-modes/06-riichi/sims/riichi-sim.ts`, which steps
 the real `gameReducer`, kind generator and reward generator. Run through
-`docs/research/game-modes/_runner/run.mjs` on this branch at 55a9c41.
+`docs/research/game-modes/_runner/run.mjs` on this branch at f36aea6.
 The bot answers correctly with probability *skill* when it can build the
 answer; each policy family's best is picked on seeds 1000+ (2,000 runs) and
 confirmed on fresh seeds (10,000 paired runs). The old triangular path still
@@ -185,7 +185,7 @@ shows it. Stake 3, option 2 stacked on this design, is measured next; Ori
 plays it before the testers (§2).
 
 **Stake 3,** limit 5, lock on, the same seeds
-(`limit5-lock-x3-fresh-10000.txt`, sim at b4821d2):
+(`limit5-lock-x3-fresh-10000.txt`, sim at 4516584):
 
 | | Skill 0.95 | Skill 0.85 |
 |---|---|---|
@@ -609,7 +609,7 @@ on top of it.
   `overflow` phase today. Drawing a tile that arrives and leaves in one
   transition is new rack work, and it must reuse `8c` rather than add motion.
 - **Sim drift.** The numbers in §3.1 are the bot's against the live
-  `src/game` at 55a9c41. If T91 changes anything the sim imports, rerun
+  `src/game` at f36aea6. If T91 changes anything the sim imports, rerun
   `limit 10000 90000 lock 5` and compare.
 
 ## 11. Left to the builder

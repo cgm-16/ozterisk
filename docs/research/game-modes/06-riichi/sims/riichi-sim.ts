@@ -71,8 +71,9 @@ type Ctx = { q: number; distinct: number; tiles: number; k: number; pot: number;
 type Policy = { name: string; declare: (x: Ctx, r: () => number) => boolean; bank: (x: Ctx) => boolean };
 // double: the k-th answer in riichi adds 2^(k-1) (pots 1, 3, 7, 15); otherwise it adds min(k, cap).
 // limit: a ride that reaches this many answers banks itself.
-type Rules = { stake: number; cap: number; lock: boolean; side: boolean; double?: boolean; limit?: number };
-const gain = (k: number, R: Rules) => (R.double ? 2 ** (k - 1) : Math.min(k, R.cap));
+// scale: multiplies every pot gain (the stake is set to match), so ×3 is stake 3, pots 3, 9, 21, 45, 93.
+type Rules = { stake: number; cap: number; lock: boolean; side: boolean; double?: boolean; limit?: number; scale?: number };
+const gain = (k: number, R: Rules) => (R.scale ?? 1) * (R.double ? 2 ** (k - 1) : Math.min(k, R.cap));
 const myopicBank = (m: number, R: Rules) => (x: Ctx) =>
   (1 - x.q) * (x.pot + R.stake) > m * x.q * gain(x.k + 1, R);
 
@@ -373,7 +374,8 @@ if (EXP === "double" || EXP === "limit") {
     ? [[true, undefined], [false, undefined]]
     : (process.argv[6] ? [[process.argv[6] === "lock", Number(process.argv[7])]] : [[true, 3], [true, 4], [true, 5], [true, 6], [false, 4], [false, 5]]);
   for (const [lock, limit] of configs) for (const skill of [0.95, 0.85]) {
-    const R: Rules = { stake: 1, cap: Infinity, lock, side: true, double: true, limit };
+    const scale = Number(process.argv[8] ?? 1);
+    const R: Rules = { stake: scale, cap: Infinity, lock, side: true, double: true, limit, scale };
     const sel = families(R).map((p) => [p, evaluate(p, skill, R, 2000)] as const);
     const mean = (a: Stats[]) => sum(a, "points") / a.length;
     const bestOf = (pre: string) => sel.filter(([p]) => p.name.startsWith(pre)).sort((x, y) => mean(y[1]) - mean(x[1]))[0];
@@ -387,7 +389,7 @@ if (EXP === "double" || EXP === "limit") {
     const res = named.map((p) => [p, evaluate(p, skill, R, RUNS, {}, SEED)] as const);
     const never = res[0][1];
     const T = res[2][1], A = res[1][1], X = res[4][1];
-    console.log(`\n### doubling pot · limit ${limit ?? "none"} · lock ${lock} · skill ${skill} · stake 1 · picked on seeds 1000+ (2000 runs), confirmed on seeds ${SEED}+ (${RUNS} paired runs)\n${HEAD}`);
+    console.log(`\n### doubling pot · limit ${limit ?? "none"} · lock ${lock} · skill ${skill} · stake ${R.stake} · picked on seeds 1000+ (2000 runs), confirmed on seeds ${SEED}+ (${RUNS} paired runs)\n${HEAD}`);
     for (const [p, a] of res) console.log(row(p.name, a, p === named[0] ? undefined : never));
     const dA = meanCI(T.map((s, i) => s.points - A[i].points));
     const dN = meanCI(T.map((s, i) => s.points - never[i].points));

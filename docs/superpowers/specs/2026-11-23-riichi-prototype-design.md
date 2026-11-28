@@ -44,6 +44,16 @@ amended, and a failed playtest closes the PR unmerged.
 3. **Same numbers, louder table.** Presentation only. Its visible pot is kept
    (§7, the strip); its new bank and bust motion is not.
 
+**The stake, felt before the testers.** Each answer in a ride adds
+`RIICHI_STAKE` × 2^(k−1), so the stake sets the whole bet's size and riding
+breaks even at 0.50 at every stake. At stake 1 the pots are 1, 3, 7, 15, 31;
+at stake 3 they are 3, 9, 21, 45, 93, which is option 2 stacked on option 1.
+Stake 3 also passes the bar (§3.1): the median run's biggest tsumo goes from
+3 to 9, but the bot declares about half as often at skill 0.95 and a third as
+often at 0.85. **Ori ruled** (2026-11-23): build at stake 1, then before the
+first tester Ori plays both stakes on two previews and picks one, and the
+playtest runs on that pick (§6.1, §9.2).
+
 **The ride limit.** Uncapped doubling missed the pre-registered bar (§3.1):
 one tsumo reached 2,047 points, and rack reading did not beat always declaring
 at skill 0.95. Limits of 3 to 6 answers all pass. **Ori picked 5** (top pot 31)
@@ -88,8 +98,9 @@ written into the sections below.
 always shown, dim when not riding; the lock as a rule, not a dial (§4.5); the
 log's fields (§6); Tsumo's button showing pot + stake; no declaring in the
 feedback that follows a discard (§3); the keyboard help naming `D` and `T`;
-375 × 660 as the narrow layout gate (§8). The Korean copy is a draft for Ori
-to judge (§7.1).
+375 × 660 as the narrow layout gate (§8); the copy's numbers filled from the
+dials, so a stake change touches no copy (§7.1); the stake-3 preview as a
+throwaway branch (§9.2). The Korean copy is a draft for Ori to judge (§7.1).
 
 ## 3. Rules
 
@@ -107,8 +118,9 @@ A delta against Endless:
   (1 point, the stick). The next equation is not yet drawn, so the call is
   blind. Declaring in `overflow` does not change the discard in progress; the
   player still marks it.
-- **Riding.** The k-th correct answer of the ride adds 2^(k−1) to the pot, on
-  top of the plain point: pots 1, 3, 7, 15, 31.
+- **Riding.** The k-th correct answer of the ride adds `RIICHI_STAKE` ×
+  2^(k−1) to the pot, on top of the plain point: pots 1, 3, 7, 15, 31 at
+  stake 1, and 3, 9, 21, 45, 93 at stake 3.
 - **The lock.** A correct answer in a ride that overflows drops its newest
   arrival (the rail tile) in the same transition. There is no `overflow` phase
   and no player mark, and the round does not advance on its own: feedback
@@ -169,8 +181,26 @@ remain" gains +0.8. The draft's triangular pot, under the same bar, gained
 (`tritail-10000.txt`). Doubling raises the tail: the 90th-percentile run's
 largest tsumo goes from 10 to 31. The bot banks after one or two answers
 because the locked rack decays; people may ride longer, and only the playtest
-shows it. If the bet still reads as small, option 2's ×3 stake stacks on this
-design.
+shows it. Stake 3, option 2 stacked on this design, is measured next; Ori
+plays it before the testers (§2).
+
+**Stake 3,** limit 5, lock on, the same seeds
+(`limit5-lock-x3-fresh-10000.txt`, sim at b4821d2):
+
+| | Skill 0.95 | Skill 0.85 |
+|---|---|---|
+| Rack-reading bot, gain over never | +5.0 ± 0.5 | +1.0 ± 0.3 |
+| Its margin over always declaring | +2.5 ± 0.2 | +2.5 ± 0.3 |
+| Share of its chances it declines | 0.69 | 0.91 |
+| Its declarations per run (stake 1: 4.3 / 2.4) | 2.4 | 0.8 |
+| Share of rounds in a ride (stake 1: 0.45 / 0.30) | 0.24 | 0.10 |
+| Largest tsumo per run, median / 90th percentile | 9 / 93 | 9 / 93 |
+| Points' standard deviation (stake 1: 16.2 / 10.9) | 30.4 | 15.7 |
+
+It passes the bar at both skills. Banked rides last about as long as at
+stake 1 (one answer in about half of them at 0.95), so the same moments get
+bigger, not longer. The cost is a rarer call: nobody can
+declare before three points, and a bust costs three.
 
 **Uncapped** (`double-10000.txt`): rack reading beats always declaring by
 0.21 ± 0.92 at skill 0.95 (a miss), the points' standard deviation is 49
@@ -243,7 +273,8 @@ unset otherwise.
 - **`getCapacity`** gains an explicit `"riichi"` case returning
   `INVENTORY_CAPACITY`. Without it Riichi falls through to Classic's twenty and
   its descent.
-- **`getRiichiGain(k)`**: 2^(k−1), what the k-th answer of a ride adds.
+- **`getRiichiGain(k)`**: `RIICHI_STAKE` × 2^(k−1), what the k-th answer of
+  a ride adds.
 - **`canDeclareRiichi(state)`**: §3's declare condition. The button, the key
   and the reducer all ask it.
 - **`canCallTsumo(state)`**: Riichi, `feedback`, riding, answers ≥ 1.
@@ -254,13 +285,15 @@ Added to `src/game/balance.ts`, each with its economy effect documented there:
 
 | Dial | Value | Effect |
 |---|---|---|
-| `RIICHI_STAKE` | 1 | The stick. With the doubling pot, pot + stake equals the next answer's gain only at 1, so riding breaks even at q = 0.50 at every ride length. The triangular draft found stake 2 collapsed the call. |
-| `RIICHI_RIDE_LIMIT` | 5 | Answers before a ride banks itself; the top pot is 2^limit − 1 = 31. At 4 the limit makes a quarter to over a third of the banks; 6 widens the swing; none is a lottery (§3.1). |
+| `RIICHI_STAKE` | 1 | The stick and the bet's size: each answer in a ride adds stake × 2^(k−1), so pot + stake equals the next answer's gain at every stake, and riding breaks even at q = 0.50 at every ride length. Stake 3 triples every pot and makes the call rarer (§3.1); Ori picks between 1 and 3 before the first tester (§6.1). |
+| `RIICHI_RIDE_LIMIT` | 5 | Answers before a ride banks itself; the top pot is (2^limit − 1) × stake, 31 at stake 1. At 4 the limit makes a quarter to over a third of the banks; 6 widens the swing; none is a lottery (§3.1). |
 
 The lock is a rule, not a dial (Ori kept it; two code paths for one ruling is
 not needed). `balance.test.ts` gains the guard the draft asked for: for every
 ride length from 1 to `RIICHI_RIDE_LIMIT − 1`, pot + `RIICHI_STAKE` equals
-`getRiichiGain` of the next answer, so the break-even stays at 0.50.
+`getRiichiGain` of the next answer, so the break-even stays at 0.50. Because
+the gain is built from the stake, the guard holds at 3 as at 1, and a test
+computes it at both.
 
 ### 4.6 App
 
@@ -276,7 +309,8 @@ ride length from 1 to `RIICHI_RIDE_LIMIT − 1`, pot + `RIICHI_STAKE` equals
 A waits count, or any readout of the rack's reach: the kill test asks whether
 people read the rack unaided, and a count of what the rack can spell sits
 close to the constructibility detection `product.md` §1.17 rules out. Riichi in Classic: its generous opening would push the
-call even earlier. A pot cap other than the limit, a scaled stake, a theatrical
+call even earlier. A pot cap other than the limit, a stake the player
+chooses, a theatrical
 bank or bust moment, new motion of any kind, telemetry beyond §6's log, and
 undoing a declaration.
 
@@ -316,6 +350,10 @@ carries none of it.
 
 Fixed before the first tester, so the result cannot move the bar.
 
+- **The stake, first** (Ori's ruling, §2). Before any tester, Ori plays a few
+  runs on two previews: the branch head at stake 1, and a throwaway branch
+  whose one commit sets `RIICHI_STAKE` to 3 (§9.2). Ori picks one, and every
+  tester plays that stake.
 - **Testers.** Six to eight, watched by an observer, on the preview. Before
   the first run the observer opens **More** on the title screen with each
   tester, so Riichi's rule is read, not folded away.
@@ -324,8 +362,10 @@ Fixed before the first tester, so the result cannot move the bar.
 - **The fourth run.** After the third game over the observer says the three
   runs are done, suggests nothing, and waits a minute. A run started in that
   minute is a fourth run unprompted.
-- **The debrief**, after that minute: "When you called riichi, what made you
-  call?" The observer writes the answer down.
+- **The debrief**, after that minute, two questions in this order, asked of
+  every tester: "When you called riichi, what made you call?", then "What
+  would have made you want another run?" The second does not name the bet, so
+  it does not plant the answer. The observer writes both answers down.
 - **Drop the mode if any of these holds:**
   1. **Rack-blind calls.** Pooled over every tester, mean q at `declare` is
      within 0.05 of mean q at `pass`.
@@ -334,6 +374,11 @@ Fixed before the first tester, so the result cannot move the bar.
   3. **No reason.** Most testers cannot name anything about their rack (how
      many digits, which digits, duplicates) as why they called.
   4. **Not fun.** Fewer than half start a fourth run unprompted.
+- **When the fun check fails** (Ori's ruling). Riichi still fails. If most of
+  the testers who stopped at three runs name the stakes as too small to
+  matter, the result entry says so and names stake 3 (or, if stake 3 was
+  played, a larger one) as the candidate. Trying it is a new decision for
+  Ori, not an automatic second playtest.
 - **For reading, not judging:** mean answers per banked ride, and how often
   testers bank against the bot's choice, which says whether people ride longer
   than the bot does and whether a bigger pot would be seen.
@@ -349,8 +394,9 @@ Fixed before the first tester, so the result cannot move the bar.
   passes it.
 - **The riichi strip.** A `RiichiStrip` between the HUD rows and the equation,
   rendered on every Riichi screen so declaring never shifts the rack:
-  - five slots reading 1, 2, 4, 8, 16, dim when not riding, so the schedule is
-    always on the table;
+  - five slots reading the five gains (1, 2, 4, 8, 16 at stake 1, from
+    `getRiichiGain`), dim when not riding, so the schedule is always on the
+    table;
   - declaring places the stick at the strip's head; each correct answer lights
     the next slot, shown as +1, +2 …; the strip states "pot 7 · next +8";
   - a bank or a bust returns it to dim. All of it is CSS transitions, the
@@ -411,13 +457,16 @@ Fixed before the first tester, so the result cannot move the bar.
 
 ### 7.1 Copy
 
-The names are the draft's. The Korean is a draft for Ori to judge.
+The names are the draft's. The Korean is a draft for Ori to judge. Every
+number that depends on a dial is a placeholder filled from the dial, so
+setting `RIICHI_STAKE` to 3 changes no copy. English never needs a plural:
+the copy says "stake {stake}", not "{stake} points".
 
 | Key | English | Korean |
 |---|---|---|
 | `mode.riichi` | Riichi | 리치 |
-| `mode.riichiHint` | Stake a point, ride the pot | 1포인트 걸고 판돈 키우기 |
-| `howToPlay.riichi` | Riichi plays like Endless, scored in points: every correct answer scores 1. Between rounds you may declare riichi. You pay 1 point and your rack locks, so an overflow drops the newest tile for you. While you ride, correct answers add 1, 2, 4, 8 and 16 to the pot, and the fifth banks it. Tsumo banks the pot and returns your point. A wrong answer loses both. | 리치는 엔드리스와 같지만 포인트로 셉니다. 정답마다 1포인트입니다. 라운드 사이에 리치를 선언할 수 있습니다. 1포인트를 걸면 타일판이 잠겨, 넘친 타일은 가장 새 타일이 자동으로 버려집니다. 리치 중 정답은 판돈에 1, 2, 4, 8, 16을 더하고, 다섯 번째 정답에서 판돈을 받습니다. 쯔모를 누르면 판돈과 건 포인트를 받고, 오답이면 둘 다 잃습니다. |
+| `mode.riichiHint` | Stake points, ride the pot | 포인트 걸고 판돈 키우기 |
+| `howToPlay.riichi` | Riichi plays like Endless, scored in points: every correct answer scores 1. Between rounds you may declare riichi: you stake {stake} of your points, and your rack locks, so an overflow drops the newest tile for you. While you ride, the first correct answer adds {stake} to the pot and each one after adds twice the last, and the fifth banks it. Tsumo banks the pot and returns your stake. A wrong answer loses both. | 리치는 엔드리스와 같지만 포인트로 셉니다. 정답마다 1포인트입니다. 라운드 사이에 리치를 선언할 수 있습니다. {stake}포인트를 걸면 타일판이 잠겨, 넘친 타일은 가장 새 타일이 자동으로 버려집니다. 리치 중 첫 정답은 판돈에 {stake}을 더하고, 이후 정답은 직전의 두 배를 더하며, 다섯 번째 정답에서 판돈을 받습니다. 쯔모를 누르면 판돈과 건 포인트를 받고, 오답이면 둘 다 잃습니다. |
 | `howToPlay.keyboard` | The current line, then: In Riichi, D declares and T calls tsumo. | 현재 문장 뒤에: 리치에서는 D로 선언하고 T로 쯔모합니다. |
 | `hud.points` | Points | 포인트 |
 | `action.riichi` | Riichi · stake {stake} | 리치 · {stake}포인트 걸기 |
@@ -443,7 +492,8 @@ The share lines reuse `Rounds` and add `Best tsumo: {bestTsumo}` / `최고 쯔�
 Test-first throughout. Record each test's expected failure before the code.
 
 - **Selectors and dials:** `getCapacity("riichi", n)` is 10 for every n;
-  `getRiichiGain` gives 1, 2, 4, 8, 16; `canDeclareRiichi` and `canCallTsumo`
+  `getRiichiGain` gives 1, 2, 4, 8, 16 at stake 1 and 3, 6, 12, 24, 48 at
+  stake 3, with the break-even guard computed at both; `canDeclareRiichi` and `canCallTsumo`
   at each edge (points 0, one tile, riding, the feedback of a tsumo, the
   feedback after a discard); the `balance.test.ts` break-even guard.
 - **Reducer:** declare in `feedback` and in `overflow`; refusals for each
@@ -459,7 +509,9 @@ Test-first throughout. Record each test's expected failure before the code.
 - **App integration** (RTL): declare, ride two answers, tsumo, and see points
   rise by pot + 1; a bust; a lock drop that waits for Next Round; `D` and `T`,
   including under a Korean IME (`event.code`); the Riichi share text in en and
-  ko; the title's three modes; the playtest log's records for a scripted run.
+  ko; the title's three modes; the playtest log's records for a scripted run;
+  the strip, the buttons and the How to play text reading their numbers from
+  the dials, so no literal 1 or 31 is left to go stale at stake 3.
 - **The feedback scroll** (RTL, as the discard scroll's test does): called
   once, instant and nearest, on the rack, when feedback opens with Riichi or
   Tsumo offered; not called when neither is, nor outside Riichi.
@@ -507,9 +559,15 @@ on top of it.
 3. #191's Allow and the rulings in §2 go to `main` first, in their own
    journal PR. After Ori merges it, #191 gets a comment and closes, and
    #197's `blocked` label comes off. T91 starts after that.
-4. The playtest result goes to `main` later, in its own journal PR.
-5. **Pass:** T96 lands, and the PR is marked ready.
-6. **Fail:** the PR closes unmerged. The result's journal PR also records that
+4. **Before the first tester,** once T95 is in: a throwaway branch,
+   `play/M9-stake-3`, takes one `tune(balance):` commit setting
+   `RIICHI_STAKE` to 3 and is pushed for its own preview. Ori plays both
+   previews and picks. If Ori picks 3, that commit is cherry-picked onto the
+   M9 branch as its own tuning commit. Either way the throwaway branch is
+   deleted, and the playtest runs on the M9 branch's preview.
+5. The playtest result goes to `main` later, in its own journal PR.
+6. **Pass:** T96 lands, and the PR is marked ready.
+7. **Fail:** the PR closes unmerged. The result's journal PR also records that
    M9's row never reached `main`, since it rode on this branch.
 
 ### 9.3 Amendments a merge needs
@@ -530,9 +588,14 @@ on top of it.
 - **People cannot read the rack.** The draft's biggest risk, and the playtest
   exists to find it. Rack-blind declaring at the bot's rate keeps under half
   of reading's gain at skill 0.95 and loses points at 0.85.
-- **The bet still feels small.** The median run's biggest tsumo is 3 under
-  doubling too (§3.1). The fun criterion is the guard; the ×3 stake is the
-  next step if it fails for that reason.
+- **The bet still feels small.** At stake 1 the median run's biggest tsumo is
+  3 under doubling too (§3.1). Ori playing both stakes before the testers is
+  the first guard, the fun criterion the second, and the debrief's second
+  question says whether a failure was the bet's (§6.1).
+- **Stake 3 makes the call rare.** If Ori picks it, the bot declares under
+  once a run at skill 0.85, so the kill test pools fewer declarations and its
+  rack-blind comparison gets noisier. People may declare more readily than
+  the bot; only the playtest shows it.
 - **One ride decides a run** in about one run in five at skill 0.95. That may
   read as luck rather than skill; the debrief should hear it if so.
 - **The phone layout.** The strip adds a row above an already full Endless

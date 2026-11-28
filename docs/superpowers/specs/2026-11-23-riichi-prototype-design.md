@@ -62,10 +62,34 @@ button on game over, pressed by the observer (§6). The alternatives were a
 console log (laptops only, so no phones) and photographing the rack at each
 call. A server collecting it is ruled out by AGENTS.md.
 
+**The feedback screen.** Riichi's calls are made in `feedback` and are about
+the rack, and in feedback the rack sits mostly below the fold on a 660 px
+phone. Measured on 600f2a5 in headless Chromium at 393 × 660, English, one
+Endless run: feedback after a miss is 709 px tall with the rack at 549–685;
+after a correct answer, 767 px with the rack at 607–743. The strip adds about
+45 px more (an estimate). **Ori picked** reusing the discard scroll in
+feedback (§7) over leaving players to scroll by hand, which would let layout
+pass for rack-blind calls in the kill test, and over redesigning the game
+screen every mode shares, which needs its own design pass first.
+
+**The pot and `product.md` §1.17.** §1.17 rules out "any weighting that
+adapts to player skill or escalates over a run". **Ori ruled** the pot is not
+such a curve: it grows only inside a ride the player declared, resets at every
+bank and bust, and a run's twentieth ride pays what its first does. The deal
+and the kind rate stay Endless's, and nothing adapts to skill. §1.17 gains one
+sentence at merge (§9.3), as it did for Classic's descent.
+
 **Proposed in session; Ori did not object:** no waits count; the fifth
 answer banks immediately and counts as a tsumo; Endless only; `D` for the
 control; a stake guard in `balance.test.ts`; the fun criterion. Each is
 written into the sections below.
+
+**Claude's calls, written in without a ruling:** `T` for Tsumo; the strip
+always shown, dim when not riding; the lock as a rule, not a dial (§4.5); the
+log's fields (§6); Tsumo's button showing pot + stake; no declaring in the
+feedback that follows a discard (§3); the keyboard help naming `D` and `T`;
+375 × 660 as the narrow layout gate (§8). The Korean copy is a draft for Ori
+to judge (§7.1).
 
 ## 3. Rules
 
@@ -77,7 +101,9 @@ A delta against Endless:
   a ride or not. It is never at risk.
 - **Declare (riichi).** Between rounds, in `feedback`, or in `overflow` before
   the final mark: when not riding, with points ≥ `RIICHI_STAKE` and at least
-  two tiles held, and not in the feedback of a tsumo. Pay `RIICHI_STAKE`
+  two tiles held, not in the feedback of a tsumo, and not in the feedback
+  that follows a discard (the call was offered in `overflow`, and that
+  feedback shows no panel and advances on its own). Pay `RIICHI_STAKE`
   (1 point, the stick). The next equation is not yet drawn, so the call is
   blind. Declaring in `overflow` does not change the discard in progress; the
   player still marks it.
@@ -336,6 +362,16 @@ Fixed before the first tester, so the result cannot move the bar.
   **Tsumo · bank 8** when `canCallTsumo` (pot + stake). Neither is rendered
   when it cannot be pressed. After a lock drop the round still waits for Next
   Round or Tsumo.
+- **The feedback scroll** (Ori's ruling, §2). In Riichi, when feedback opens
+  with Riichi or Tsumo offered, the rack scrolls into view once, with the
+  discard scroll's call (`scrollIntoView({ block: "nearest", behavior:
+  "instant" })`, `ui-i18n.md` §1.12). The controls sit directly above the
+  rack, so they come with it. If the rack is already in view it does nothing.
+  The HUD and the strip may leave the top of the screen; the Tsumo button
+  states the amount, so nothing the call needs leaves with them. When the next
+  round draws, the page should return to the top by itself, since a page no
+  taller than the viewport cannot stay scrolled; that holds only if §8's
+  answering gate passes, and it is unmeasured.
 - **Overflow controls.** The discard instruction, plus **Riichi · stake 1**
   when `canDeclareRiichi`. In a ride there is no `overflow` phase.
 - **The locked drop.** The rack draws `lastResult.lockedDiscard` arriving on
@@ -367,7 +403,8 @@ Fixed before the first tester, so the result cannot move the bar.
   `R` after a run-ending miss restarts the run and destroys the result screen
   (§1.11). Two keys rather than one that changes meaning, so a double press
   cannot declare and then bank. `Enter` in feedback is still Next Round, which
-  in a ride means ride on.
+  in a ride means ride on. The How to play keyboard line names `D` and `T`
+  (§7.1).
 - **Gallery.** Riichi states: answering in a ride; feedback with Tsumo
   offered; feedback after a lock drop; feedback after a bust; overflow with
   Riichi offered; game over. The layout check reads them.
@@ -381,6 +418,7 @@ The names are the draft's. The Korean is a draft for Ori to judge.
 | `mode.riichi` | Riichi | 리치 |
 | `mode.riichiHint` | Stake a point, ride the pot | 1포인트 걸고 판돈 키우기 |
 | `howToPlay.riichi` | Riichi plays like Endless, scored in points: every correct answer scores 1. Between rounds you may declare riichi. You pay 1 point and your rack locks, so an overflow drops the newest tile for you. While you ride, correct answers add 1, 2, 4, 8 and 16 to the pot, and the fifth banks it. Tsumo banks the pot and returns your point. A wrong answer loses both. | 리치는 엔드리스와 같지만 포인트로 셉니다. 정답마다 1포인트입니다. 라운드 사이에 리치를 선언할 수 있습니다. 1포인트를 걸면 타일판이 잠겨, 넘친 타일은 가장 새 타일이 자동으로 버려집니다. 리치 중 정답은 판돈에 1, 2, 4, 8, 16을 더하고, 다섯 번째 정답에서 판돈을 받습니다. 쯔모를 누르면 판돈과 건 포인트를 받고, 오답이면 둘 다 잃습니다. |
+| `howToPlay.keyboard` | The current line, then: In Riichi, D declares and T calls tsumo. | 현재 문장 뒤에: 리치에서는 D로 선언하고 T로 쯔모합니다. |
 | `hud.points` | Points | 포인트 |
 | `action.riichi` | Riichi · stake {stake} | 리치 · {stake}포인트 걸기 |
 | `action.tsumo` | Tsumo · bank {amount} | 쯔모 · {amount} 받기 |
@@ -422,10 +460,22 @@ Test-first throughout. Record each test's expected failure before the code.
   rise by pot + 1; a bust; a lock drop that waits for Next Round; `D` and `T`,
   including under a Korean IME (`event.code`); the Riichi share text in en and
   ko; the title's three modes; the playtest log's records for a scripted run.
+- **The feedback scroll** (RTL, as the discard scroll's test does): called
+  once, instant and nearest, on the rack, when feedback opens with Riichi or
+  Tsumo offered; not called when neither is, nor outside Riichi.
 - **Browser suite** (Playwright; geometry only, as `product.md` §1.17
-  permits): in Riichi's answering and feedback states, the HUD, strip, meter,
-  equation, slots, actions and rack fit without page scroll at 393 × 660 and at
-  375 wide; the title with three modes does not overflow.
+  permits), at 393 × 660 and 375 × 660:
+  - Riichi's answering state, riding and not: the HUD, strip, meter,
+    equation, slots, actions and rack fit without page scroll.
+  - Riichi's feedback with Riichi offered, with Tsumo offered, and after a
+    lock drop: from the top of the controls to the bottom of the rack fits the
+    viewport's height, so the scroll's one jump brings Next Round, the offered
+    button and the whole rack on screen. The suite measures that span; that
+    the jump happens is the RTL test's. The whole feedback page fitting is not
+    the gate: Endless feedback already measures 709–767 px tall (§2).
+  - The title with three modes does not overflow.
+  - T92 runs this on the states it adds; T93 reruns it with the lock-drop
+    state.
 - **Manual:** one Riichi run on Ori's iPhone 13 mini in en and ko. Then the
   playtest.
 
@@ -439,7 +489,7 @@ commit per task (AGENTS.md §4.4):
 | Task | Outcome |
 |---|---|
 | T91 | Types, dials, selectors and reducer for Riichi; the break-even guard |
-| T92 | Riichi on the title, the HUD, `RiichiStrip`, the feedback and overflow controls, the keyboard, the gallery states and the layout check |
+| T92 | Riichi on the title, the HUD, `RiichiStrip`, the feedback and overflow controls, the feedback scroll, the keyboard, the gallery states and the layout check |
 | T93 | The locked drop on the rack, and the feedback lines |
 | T94 | Game over, sharing and copy |
 | T95 | The playtest log, its button and the scoring script |
@@ -454,10 +504,12 @@ on top of it.
 1. This spec, the research runs it cites and M9's row in `roadmap.md` are the
    branch's first commits.
 2. The draft PR opens early, so Vercel builds a preview to playtest on.
-3. #191's Allow, the rulings in §2 and later the playtest result go to `main`
-   in their own journal PRs.
-4. **Pass:** T96 lands, and the PR is marked ready.
-5. **Fail:** the PR closes unmerged. The result's journal PR also records that
+3. #191's Allow and the rulings in §2 go to `main` first, in their own
+   journal PR. After Ori merges it, #191 gets a comment and closes, and
+   #197's `blocked` label comes off. T91 starts after that.
+4. The playtest result goes to `main` later, in its own journal PR.
+5. **Pass:** T96 lands, and the PR is marked ready.
+6. **Fail:** the PR closes unmerged. The result's journal PR also records that
    M9's row never reached `main`, since it rode on this branch.
 
 ### 9.3 Amendments a merge needs
@@ -465,8 +517,11 @@ on top of it.
 - `product.md`: §1.1 (three modes), §1.3 (Riichi's opening state), §1.5 (the
   points headline, and a §1.5b for Riichi points), §1.6 (the bust), §1.7 (the
   locked overflow), §1.9 (points, best tsumo, the ride), §1.10 (the HUD, the
-  strip, the controls, game over, the title), §1.11 (`D` and `T`).
-- `ui-i18n.md`: §1.12 (the strip in the screen order), §1.14 (copy), §1.15
+  strip, the controls, game over, the title), §1.11 (`D` and `T`), §1.17 (one
+  sentence: Riichi's pot is not a difficulty curve, for §2's reasons, beside
+  the sentence on Classic's descent).
+- `ui-i18n.md`: §1.12 (the strip in the screen order, and the feedback scroll
+  beside the discard scroll), §1.14 (copy, including the keyboard line), §1.15
   (the Riichi share format).
 - `docs/plan/traceability.md`: the new requirements and their evidence.
 
@@ -481,7 +536,12 @@ on top of it.
 - **One ride decides a run** in about one run in five at skill 0.95. That may
   read as luck rather than skill; the debrief should hear it if so.
 - **The phone layout.** The strip adds a row above an already full Endless
-  screen. T92's check is the gate.
+  screen, and in feedback the rack is already mostly below the fold (§2). The
+  feedback scroll answers that at a cost: the page jumps at most feedbacks,
+  the HUD and the strip leave the top while the player decides, and whether
+  the next round returns to the top is unmeasured with the strip. Where the
+  feedback panel's verdict and bank or bust line land after the jump is
+  unmeasured too. T92's check is the gate, and T93 reruns it.
 - **The locked drop on the rack.** `TileInventory` plays exits only after an
   `overflow` phase today. Drawing a tile that arrives and leaves in one
   transition is new rack work, and it must reuse `8c` rather than add motion.
@@ -494,6 +554,8 @@ on top of it.
 - The strip's exact drawing within the Tile House tokens, and whether the
   stick is a glyph or a drawn bar.
 - How `RiichiStrip` and the existing meter share the row, if they can.
+- Where the feedback scroll's trigger lives. `TileInventory` already holds
+  the discard scroll's effect and the rack's ref.
 - The JSON field order and the scoring script's output format.
 - Whether `isEndlessRules(mode)` is a selector or an inline check, so long as
   every `"endless"` test in `src` that should cover Riichi does.

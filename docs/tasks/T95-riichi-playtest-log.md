@@ -68,16 +68,22 @@ export function formatPlaytestLog(records: readonly PlaytestRecord[]): string;
 export function usePlaytestLog(): {
   startRun(): void;                 // the next run's number, from 1 per page load
   record(state: GameState): void;   // keyed by run and round, so a repeat overwrites
-  text(): string;                   // the current run's log
+  text(): string;                   // every run since the page loaded, in run and round order
 };
 
 // GameOverScreenProps gains
-/** Preview only: the current run's playtest log. Renders Copy playtest log. */
+/** Preview only: the playtest log of every Riichi run since the page loaded.
+ * Renders Copy playtest log. */
 playtestLog?: string;
 ```
 
 `stake` is not in spec §6's field list. It is added so the scoring script
 reads the stake Ori picks rather than assuming 1.
+
+`text()` covers every run, not only the last, so a tester who presses Play
+Again before the observer copies loses nothing. Each copy contains the one
+before it, and the observer replaces the tester's file with the newest
+(spec §6.1).
 
 **Event**, first that holds: `lastResult.bust` → `bust`; `banked.byLimit` →
 `limit`; `banked` → `tsumo`; `lastResult.kind === "correct"` → `correct`;
@@ -115,7 +121,9 @@ Copy key: a new section, `playtest.copyLog`, exact text in spec §7.1.
     overflow, and misses out. On game over, `Copy playtest log`
     writes exactly the expected JSON lines through the clipboard
     dependency, one per draw, including the draw that ends the run, and the
-    status region reports the copy as Copy's does. Endless and Classic game
+    status region reports the copy as Copy's does. Then Play Again without
+    copying, and a short second run to game over: its copy is the first
+    run's lines, then the second's, `run` 1 then 2. Endless and Classic game
     overs render no such button.
   - **Review focus 5:** the same script under `renderApp(..., { strictMode: true })`
     writes the same lines.
@@ -146,8 +154,9 @@ Copy key: a new section, `playtest.copyLog`, exact text in spec §7.1.
 
 - [ ] **7. The scoring script,** `sims/score-playtest.ts`, run through the
   runner with one log file per tester as arguments (the file name is the
-  tester). It computes q for each record's rack with `coverage.ts`, and
-  prints:
+  tester). It refuses, naming the line, a file that holds the same line
+  twice: that is a copy appended instead of replacing the last one. It
+  computes q for each record's rack with `coverage.ts`, and prints:
   - pooled over every tester, mean q at `declare` and at `pass`, their
     difference, and `criterion 1 (rack-blind): DROP` when it is under 0.05,
     else `keep`;
@@ -165,7 +174,9 @@ Copy key: a new section, `playtest.copyLog`, exact text in spec §7.1.
   in a comment, and its expected output in
   `sims/playtest-fixture.expected.txt`. Run the script on it and `diff`.
   Expected: no difference. Then change one rack in a copy and rerun.
-  Expected: a difference. Do not commit the copy.
+  Expected: a difference. Then repeat one line in another copy and rerun.
+  Expected: the script refuses it, naming that line. Do not commit either
+  copy.
 
 - [ ] **9. Gates.** `npm run lint && npm run typecheck && npm test && npm run build && npm run test:e2e`.
 
@@ -182,5 +193,6 @@ Copy key: a new section, `playtest.copyLog`, exact text in spec §7.1.
 
 - The tests above pass, under StrictMode too.
 - The sim still reproduces after the coverage move; the scoring script
-  matches its expected output and changes when a rack does.
+  matches its expected output, changes when a rack does, and refuses a
+  repeated line.
 - All five gates are green, with clean output.

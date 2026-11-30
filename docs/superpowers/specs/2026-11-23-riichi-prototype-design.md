@@ -96,7 +96,8 @@ written into the sections below.
 
 **Claude's calls, written in without a ruling:** `T` for Tsumo; the strip
 always shown, dim when not riding; the lock as a rule, not a dial (§4.5); the
-log's fields (§6); Tsumo's button showing pot + stake; no declaring in the
+log's fields (§6); the log copying every run since the page loaded, not
+only the last (§6); Tsumo's button showing pot + stake; no declaring in the
 feedback that follows a discard (§3); the keyboard help naming `D` and `T`;
 375 × 660 as the narrow layout gate (§8); the copy's numbers filled from the
 dials, so a stake change touches no copy (§7.1); the stake-3 preview as a
@@ -335,13 +336,17 @@ carries none of it.
     answers), `tsumo`, `pass` (could declare and did not) or `none` (could not
     declare). A declaration made in `overflow` is recorded here too, once the
     discard has made the rack final, which is the rack the call was about.
-- **Copying it.** A **Copy playtest log** button on game over copies the
-  current run's records as JSON lines, through the existing `copyResult`.
+- **Copying it.** A **Copy playtest log** button on game over copies every
+  Riichi run since the page loaded, as JSON lines in run and round order,
+  through the existing `copyResult`. Each copy contains the one before it, so
+  a tester who starts the next run before the observer copies loses nothing.
   Nothing about q appears on screen. Nothing is stored or sent.
 - **Scoring it.** `docs/research/game-modes/06-riichi/sims/score-playtest.ts`
   reads the pasted logs, one file per tester, computes q from each rack with
-  the sim's coverage code, and prints §6.1's numbers. It is checked against a
-  synthetic log with known answers before the first tester.
+  the sim's coverage code, and prints §6.1's numbers. It refuses a file that
+  holds the same line twice, which is what appending a copy instead of
+  replacing the last one produces. It is checked against a synthetic log with
+  known answers before the first tester.
 - **Removal.** The final task deletes the hook, the button, its copy keys and
   their tests. A green full suite afterwards shows nothing else depended on
   them. The scoring script stays in the research folder.
@@ -358,7 +363,10 @@ Fixed before the first tester, so the result cannot move the bar.
   the first run the observer opens **More** on the title screen with each
   tester, so Riichi's rule is read, not folded away.
 - **Runs.** Three Riichi runs each. At each game over the observer presses
-  **Copy playtest log** and pastes it under the tester's name.
+  **Copy playtest log** and saves it as the tester's file, replacing the
+  previous copy. A page reload clears the log and loses the run in progress;
+  the copies after it go in a second file, joined after the first before
+  scoring.
 - **The fourth run.** After the third game over the observer says the three
   runs are done, suggests nothing, and waits a minute. A run started in that
   minute is a fourth run unprompted.

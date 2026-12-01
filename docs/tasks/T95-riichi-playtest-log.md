@@ -28,7 +28,6 @@ paths:
   - src/app/App.test.tsx
   - src/components/GameOverScreen/
   - src/i18n/messages.ts
-  - src/gallery/states.tsx
   - docs/research/game-modes/06-riichi/sims/
 ```
 
@@ -42,7 +41,9 @@ lives outside the reducer so T96 can delete it without touching a rule.
 ## Interfaces
 
 **Consumes** (T91): `GameState.riichi`, `RoundResult.banked`, `.bust`,
-`canDeclareRiichi`, `RIICHI_STAKE`. (T94): `GameOverScreen`'s Copy and its
+`canDeclareRiichi`, `RIICHI_STAKE`, `getRiichiPot`, `getRiichiGain`. (T92):
+the App driver `earnStakeAndDeclareSamples()` /
+`earnStakeAndDeclareInOverflow`. (T94): `GameOverScreen`'s Copy and its
 status region.
 
 **Produces:**
@@ -72,9 +73,9 @@ export function usePlaytestLog(): {
 };
 
 // GameOverScreenProps gains
-/** Preview only: the playtest log of every Riichi run since the page loaded.
- * Renders Copy playtest log. */
-playtestLog?: string;
+/** Preview only: returns the playtest log of every Riichi run since the page
+ * loaded. Renders Copy playtest log, which calls it on click. */
+playtestLog?: () => string;
 ```
 
 `stake` is not in spec §6's field list. It is added so the scoring script
@@ -116,12 +117,20 @@ Copy key: a new section, `playtest.copyLog`, exact text in spec §7.1.
     `choice: "none"`). `rack` of a hand holding 0 1 2 3 5 6 7 8 9 9 is
     `"0123567899"`. `formatPlaytestLog` of two records is two JSON lines
     joined by `\n`.
-  - `App.test.tsx`, `Riichi` describe: a scripted run that earns
-    `RIICHI_STAKE` points, declares, rides, banks, passes once in an
-    overflow, and misses out. On game over, `Copy playtest log`
-    writes exactly the expected JSON lines through the clipboard
-    dependency, one per draw, including the draw that ends the run, and the
-    status region reports the copy as Copy's does. Then Play Again without
+  - `GameOverScreen.test.tsx`:
+    - without `playtestLog`, no Copy playtest log button;
+    - with it, the button renders after Copy;
+    - clicking it calls `playtestLog`, writes the returned text through the
+      clipboard dependency, and the status region reports the copy.
+  - `App.test.tsx`, `Riichi` describe: a scripted run driven by T92's
+    `earnStakeAndDeclareInOverflow(user)`, which earns `RIICHI_STAKE` points
+    and declares. It then rides, banks, passes once in an overflow, and
+    misses out. On game over, `Copy playtest log` writes exactly the
+    expected JSON lines through the clipboard dependency, one per draw,
+    including the draw that ends the run, and the status region reports
+    the copy as Copy's does. The expected lines are computed from
+    `RIICHI_STAKE`, `getRiichiPot` and the scripted loop (one record built
+    per draw as the script plays), never written as literals. Then Play Again without
     copying, and a short second run to game over: its copy is the first
     run's lines, then the second's, `run` 1 then 2. Endless and Classic game
     overs render no such button.
@@ -137,8 +146,9 @@ Copy key: a new section, `playtest.copyLog`, exact text in spec §7.1.
   the GameOverScreen button (ghost, after Copy). In `App`: `startRun()` in
   `handleStart` and `handleRestart` when the mode is Riichi;
   `record(state)` at the top of `handleNextRound` when the mode is Riichi;
-  `playtestLog={state.mode === "riichi" ? text() : undefined}` on
-  `GameOverScreen`. Every new file opens with a comment that it is preview
+  `playtestLog={state.mode === "riichi" ? text : undefined}` on
+  `GameOverScreen`, which calls it on click, so nothing reads the ref
+  during render. Every new file opens with a comment that it is preview
   only and T96 deletes it.
 
 - [ ] **4. Gallery.** None added: `riichi-game-over` renders without the
@@ -147,16 +157,27 @@ Copy key: a new section, `playtest.copyLog`, exact text in spec §7.1.
 - [ ] **5. Run the tests.** `npx vitest run --reporter=default`. Expected:
   PASS, with no warning lines.
 
-- [ ] **6. Share the sim's coverage code.** Move the coverage block of
-  `riichi-sim.ts` (`PRODUCTS` through `qOf`, with `counts` and `digitOf`)
-  into `sims/coverage.ts`, imported by `riichi-sim.ts`. Rerun T91 step 8's
-  `cmp`. Expected: no output.
+- [ ] **6. Share the sim's coverage code.**
+  - Move the coverage block of `riichi-sim.ts` (`PRODUCTS` through `qOf`,
+    with `counts` and `digitOf`) into `sims/coverage.ts`, imported by
+    `riichi-sim.ts` and `score-playtest.ts`.
+  - Move the bot's bank rule there too, beside it, as a function of q,
+    pot, stake, the next answer's gain and the multiplier `m`. Keep the
+    same expression with the same operand order:
+    `(1 − q) × (pot + stake) > m × q × nextGain`. `myopicBank` calls it.
+  - Rerun T91 step 8's `cmp`. Expected: no output.
+  - Rerun `trace 20 90000` and diff the output against `sims/trace-20.jsonl`.
+    Expected: no difference.
+  - Rerun the replay on it. Expected: `mismatches 0`.
 
 - [ ] **7. The scoring script,** `sims/score-playtest.ts`, run through the
   runner with one log file per tester as arguments (the file name is the
   tester). It refuses, naming the line, a file that holds the same line
-  twice: that is a copy appended instead of replacing the last one. It
-  computes q for each record's rack with `coverage.ts`, and prints:
+  twice: that is a copy appended instead of replacing the last one. A file
+  joined after a reload restarts at run 1, but its lines differ, so it
+  passes. The script reads records in file order and never sorts by run or
+  round. It computes q for each record's rack with `coverage.ts`, and
+  prints:
   - pooled over every tester, mean q at `declare` and at `pass`, their
     difference, and `criterion 1 (rack-blind): DROP` when it is under 0.05,
     else `keep`;
@@ -164,14 +185,15 @@ Copy key: a new section, `playtest.copyLog`, exact text in spec §7.1.
     after their second, and `criterion 2 (busts end the call): DROP` when
     most never did, else `keep`;
   - for reading: mean `answers` per banked ride, and how often a `ride` or
-    `tsumo` choice disagrees with the bot's bank rule
+    `tsumo` choice disagrees with `coverage.ts`'s bank rule at `m = 1`
     (`(1 − q) × (pot + stake) > q × getRiichiGain(answers + 1, stake)`),
     with the record's own `stake`.
   - Criteria 3 and 4 come from the observer's notes and are not computed.
 
 - [ ] **8. The script is seen right.** Commit a synthetic log in
   `sims/playtest-fixture/` (two testers) whose q values are computed by hand
-  in a comment, and its expected output in
+  in a sibling note, `sims/playtest-fixture.notes.md`, which the script
+  never reads, and its expected output in
   `sims/playtest-fixture.expected.txt`. Run the script on it and `diff`.
   Expected: no difference. Then change one rack in a copy and rerun.
   Expected: a difference. Then repeat one line in another copy and rerun.
@@ -179,6 +201,10 @@ Copy key: a new section, `playtest.copyLog`, exact text in spec §7.1.
   copy.
 
 - [ ] **9. Gates.** `npm run lint && npm run typecheck && npm test && npm run build && npm run test:e2e`.
+  Nothing type-checks the sims: `tsconfig.app.json` includes `src` only,
+  and the runner strips types. Running each sim script is its only check,
+  so steps 6–8 run every one at least once: `coverage.ts` through both
+  importers, `riichi-sim.ts`, `replay-trace.ts` and `score-playtest.ts`.
 
 - [ ] **10. Commit.**
   ```bash

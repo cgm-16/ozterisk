@@ -87,10 +87,14 @@ is `"riichi"`, phase is `"feedback"`, and `ride.answers >= 1`.
   `describe("Riichi selectors")`:
   - `isEndlessRules`: true for `"endless"` and `"riichi"`, false for `"classic"`.
   - `getCapacity("riichi", n)` is `10` for `n` in `[0, 1, 2, 50]`.
-  - `[1, 2, 3, 4, 5].map((k) => getRiichiGain(k))` is `[1, 2, 4, 8, 16]`;
-    with stake 3, `[3, 6, 12, 24, 48]`.
-  - `[0, 1, 2, 3, 4, 5].map((k) => getRiichiPot(k))` is `[0, 1, 3, 7, 15, 31]`;
-    with stake 3, `[0, 3, 9, 21, 45, 93]`.
+  - `[1, 2, 3, 4, 5].map((k) => getRiichiGain(k, 1))` is `[1, 2, 4, 8, 16]`;
+    with stake 3, `getRiichiGain(k, 3)`, `[3, 6, 12, 24, 48]`. At the
+    default stake, `getRiichiGain(k)` is `RIICHI_STAKE * getRiichiGain(k, 1)`
+    for each `k`.
+  - `[0, 1, 2, 3, 4, 5].map((k) => getRiichiPot(k, 1))` is `[0, 1, 3, 7, 15, 31]`;
+    with stake 3, `getRiichiPot(k, 3)`, `[0, 3, 9, 21, 45, 93]`. At the
+    default stake, `getRiichiPot(k)` is `RIICHI_STAKE * getRiichiPot(k, 1)`
+    for each `k`.
   - `canDeclareRiichi`: true on
     `makeRiichiState(makeFeedbackState(eq), { points: RIICHI_STAKE })` and on
     the same over `makeOverflowState`. False, one test each, for: an Endless
@@ -155,6 +159,10 @@ is `"riichi"`, phase is `"feedback"`, and `ride.answers >= 1`.
     `lastResult.lockedDiscard` equals `{ ...lastReward, isNew: true }` and is
     not in the inventory, `lastResult.discarded` undefined. The same answer
     outside a ride gives phase `"overflow"`, as in Endless.
+  - **Exactly one tile drops.** Riding, a full 10-tile rack, a one-tile
+    answer: the inventory is the nine tiles left after the answer plus the
+    first reward, sorted, and the only arrival missing is the newest, the
+    second reward.
   - **The fifth answer overflows (review focus 3).** From
     `{ answers: 4, pot: pot(4) }` with a 10-tile hand: one transition gives
     `lockedDiscard` set, `banked` `{ pot: pot(5), byLimit: true }`, `ride` null,
@@ -167,9 +175,12 @@ is `"riichi"`, phase is `"feedback"`, and `ride.answers >= 1`.
     bust; spec §3, End.)
 
 - [ ] **3. Run them and record the failures.**
-  `npx vitest run src/game --reporter=default`. Expected: FAIL. Vitest strips
-  types, so the new selectors fail as `… is not a function` and the new
-  actions as unchanged states; `npm run typecheck` names the missing types.
+  `npx vitest run src/game --reporter=default`. Expected: FAIL. Record the
+  actual first failure; it is likely `makeRiichiState is not a function`,
+  since every Riichi test builds its state with it. Vitest strips types, so
+  a missing selector fails as `… is not a function`, and an unknown action
+  reaches the reducer's default case, which returns the action itself, not
+  the state. `npm run typecheck` names the missing types.
 
 - [ ] **4. Types, dials, fixture.** `types.ts` and `fixtures.ts` per the
   Interfaces block. In `balance.ts`, both dials under JSDoc blocks in the
@@ -187,8 +198,9 @@ is `"riichi"`, phase is `"feedback"`, and `ride.answers >= 1`.
     Classic states keep no `riichi` key).
   - `SUBMIT_CORRECT` in Riichi: points +1; when riding, `answers` +1 and
     `pot += getRiichiGain(answers)`. When riding and `overflowCount > 0`,
-    drop the tiles past capacity (`arrived.slice(fits)`; Endless rules make
-    it exactly one) into `lastResult.lockedDiscard` and set phase
+    keep the sorted `arrived.slice(0, fits)` as the inventory, set
+    `lastResult.lockedDiscard = arrived[fits]` under a one-line comment that
+    an Endless-rules overflow is exactly one tile, and set phase
     `"feedback"`. Then, at `RIICHI_RIDE_LIMIT` answers, bank as Tsumo does
     with `byLimit: true`.
   - `SUBMIT_INCORRECT` in a ride: `ride` null, `lastResult.bust = { pot }`.
@@ -255,3 +267,5 @@ is `"riichi"`, phase is `"feedback"`, and `ride.answers >= 1`.
 - `cmp` reports the sim unchanged; the cross-check reports
   `mismatches 0`, and its perturbed copy reports a mismatch.
 - Lint, typecheck, full suite and build are green, with clean output.
+- The word "playtest" appears in no code or comment this task writes: T96
+  greps for it.

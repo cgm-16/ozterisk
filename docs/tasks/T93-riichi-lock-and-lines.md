@@ -42,8 +42,9 @@ discard, and a tile that never entered its `tiles` cannot be drawn at all.
 ## Interfaces
 
 **Consumes** (T91): `RoundResult.lockedDiscard`, `.banked`, `.bust`,
-`RIICHI_STAKE`. (T92): the gallery labels, `riichi-fit.spec.ts`'s span
-reading and its guard.
+`RIICHI_STAKE`, `RIICHI_RIDE_LIMIT`, `getRiichiPot`. (T92): the gallery
+labels, `riichi-fit.spec.ts`'s span reading and its guard, and the App
+driver `earnStakeAndDeclareSamples()` / `earnStakeAndDeclareInOverflow`.
 
 **Produces:**
 
@@ -75,17 +76,18 @@ Gallery entries, added to `feedback`:
   - Firing `animationEnd` on it removes it. Rerendering with the same
     `lockedDrop` does not draw it again; a different tile id does.
   - `animationcancel` retires it too, as it does a discard's departure.
+  - Neither retirement calls `onSettled`.
 
 - [ ] **2. Failing panel and screen tests.**
   - `FeedbackPanel.test.tsx`, en and ko, each line after the verdict and
-    inside the live region (amounts are `pot + RIICHI_STAKE`, stake 1's in
-    brackets):
-    - `bust: { pot: 7 }` gives `result.bust` with 7; `bust: { pot: 0 }`
-      gives `result.bustEmpty`;
-    - `banked: { pot: 3, byLimit: false }` gives `result.tsumo` with
-      `3 + RIICHI_STAKE` [4];
-    - `banked: { pot: 31, byLimit: true }` gives `result.limit` with
-      `31 + RIICHI_STAKE` [32];
+    inside the live region (amounts are `pot + RIICHI_STAKE`):
+    - `bust: { pot: getRiichiPot(3) }` gives `result.bust` with
+      `getRiichiPot(3)`; `bust: { pot: 0 }` gives `result.bustEmpty`;
+    - `banked: { pot: getRiichiPot(2), byLimit: false }` gives
+      `result.tsumo` with `getRiichiPot(2) + RIICHI_STAKE` [at stake 1: 4];
+    - `banked: { pot: getRiichiPot(RIICHI_RIDE_LIMIT), byLimit: true }`
+      gives `result.limit` with
+      `getRiichiPot(RIICHI_RIDE_LIMIT) + RIICHI_STAKE` [at stake 1: 32];
     - `lockedDiscard` set gives `result.locked`.
     - **Review focus 3:** `banked` by the limit and `lockedDiscard` together
       give both lines, limit first.
@@ -97,10 +99,11 @@ Gallery entries, added to `feedback`:
     the departure's `animationEnd` does not call `onNextRound`.
 
 - [ ] **3. A failing App test** in the `Riichi` describe. The opening hand
-  is 10, so correct answers outside a ride overflow: answer until `Points`
-  reaches `RIICHI_STAKE`, press the Riichi button in that overflow, finish
-  the discard with a digit key, and let the round
-  advance (`finishDeparture()`). The next correct answer overflows inside
+  is 10, so correct answers outside a ride overflow. Drive with T92's
+  `earnStakeAndDeclareInOverflow(user)` on
+  `earnStakeAndDeclareSamples()`, which earns `RIICHI_STAKE` points,
+  declares in that overflow, finishes the discard and lets the round
+  advance. The next correct answer overflows inside
   the ride: the panel says the rack is locked, and after `finishDeparture()`
   the equation is unchanged and Next Round is still offered (the round
   waits). Then a miss in a later ride shows the bust line and leaves
@@ -112,11 +115,16 @@ Gallery entries, added to `feedback`:
 
 - [ ] **5. Copy.** The five keys, en and ko, from spec §7.1.
 
-- [ ] **6. Rack.** `TileInventory` draws `lockedDrop` as a rail cell built
-  the way a discard's departing cell is (`cellDeparting`, `oz-slide-off`,
-  `retire` on animation end or cancel), and keeps the rail rendered while
-  it draws. It remembers the last retired id, so a rerender does not replay
-  the exit. No new keyframe and no new CSS animation.
+- [ ] **6. Rack.** `TileInventory` draws `lockedDrop` as a rail cell with a
+  discard's departing-cell markup (`cellDeparting`, so `oz-slide-off`;
+  `aria-hidden`; `data-departing`), and keeps the rail rendered while it
+  draws. The locked drop keeps its own retired-id state. Both
+  `onAnimationEnd` and the native `animationcancel` listener retire it by
+  recording its id, so a rerender with the same tile does not replay the
+  exit. It never touches `departure`, so it never feeds `settled` or
+  `onSettled` and cannot trigger the discard's auto-advance. (`retire` is a
+  no-op when no discard is departing, so it cannot serve here.) No new
+  keyframe and no new CSS animation.
 
 - [ ] **7. Panel and screen.**
   - `FeedbackPanel` reads the lines from `result` alone, in the order bust,
@@ -134,7 +142,15 @@ Gallery entries, added to `feedback`:
 
 - [ ] **10. Rerun the layout check with the lock drop.** Add
   `Riichi — feedback after a lock drop` to the span reading in
-  `riichi-fit.spec.ts`, read after `document.getAnimations()` has finished.
+  `riichi-fit.spec.ts`, read with the rail present:
+  - Find the `[data-departing]` cell, and fail the reading if there is none.
+  - Pause its 8c animation at frame 0 (`frame.pause()`,
+    `frame.currentTime = 0`, as `e2e/viewport.spec.ts`'s slide-off reading
+    does around lines 489–500), then measure.
+  - Never read after `document.getAnimations()` has finished: by then the
+    drop has retired and the rail has collapsed. The scroll fires as the
+    feedback opens, with the rail present.
+
   `npm run test:e2e`. Expected: PASS. A failure here is reported with its
   readings, not worked around.
 
@@ -157,3 +173,5 @@ Gallery entries, added to `feedback`:
 - The tests above pass; the discard's departure tests pass unedited.
 - The span reading passes with the lock-drop state at both viewports.
 - All five gates are green, with clean output.
+- The word "playtest" appears in no code or comment this task writes: T96
+  greps for it.

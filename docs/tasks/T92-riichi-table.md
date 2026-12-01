@@ -59,7 +59,7 @@ before T93–T95 build on it (spec §9.1).
 ```ts
 // src/components/RiichiStrip/RiichiStrip.tsx
 export interface RiichiStripProps { ride: RiichiRide | null; }
-export function RiichiStrip(props: RiichiStripProps): JSX.Element;
+export function RiichiStrip({ ride }: RiichiStripProps); // return type inferred, as every component's is
 
 // src/components/GameHud/GameHud.tsx: GameHudProps gains
 /** Riichi's headline. When given, it replaces Score and takes Round's primary emphasis. */
@@ -118,7 +118,9 @@ their hand and equation, so the strip is the only difference.
     the existing tests pass unedited.
   - `TitleScreen.test.tsx`: three mode buttons in order Endless, Classic,
     Riichi; choosing Riichi and Start calls `onStart("riichi")`; More lists a
-    Riichi topic after Classic with `howToPlay.riichi`'s text.
+    Riichi topic after Classic whose text is `howToPlay.riichi` with every
+    `{stake}` filled from `RIICHI_STAKE`. The test builds that expected
+    string from the dial and asserts no `{stake}` is left in the topic.
 
 - [ ] **2. Failing screen tests** in `GameScreen.test.tsx`, a
   `describe("Riichi")`, with `renderScreen` and `makeRiichiState`:
@@ -139,7 +141,9 @@ their hand and equation, so the strip is the only difference.
     no Next Round, no Riichi or Tsumo, and the round still advances on its
     own once the rack settles (review focus 1, the screen half).
   - **The feedback scroll (review focus 4).** Spy on
-    `Element.prototype.scrollIntoView`. Rerendering from answering to a
+    `Element.prototype.scrollIntoView`. Extend `renderScreen` to return
+    `rerender`; that is a helper change, not an expectation edit.
+    Rerendering from answering to a
     feedback that offers Riichi calls it once, with
     `{ block: "nearest", behavior: "instant" }`, on the rack. Rerendering
     that feedback after the declaration (no offer now) adds no call. A
@@ -157,20 +161,33 @@ their hand and equation, so the strip is the only difference.
 
 - [ ] **3. A failing App test** in `App.test.tsx`, a `describe("Riichi")`,
   scripting the random sequence as the existing tests do (three samples per
-  equation, one per Endless reward tile):
+  equation, one per Endless reward tile). Add one shared driver there,
+  which T93–T95 reuse:
+  - `earnStakeAndDeclareSamples()`: the random values for the start, for
+    `RIICHI_STAKE` correct answers, each overflowing, and for the draw after
+    the last discard, built in a loop over `RIICHI_STAKE`.
+  - `earnStakeAndDeclareInOverflow(user, declare?)`: chooses Riichi and
+    starts the run. It answers correctly until `Points` reaches
+    `RIICHI_STAKE`, finishing each earlier overflow with a digit key and
+    `finishDeparture()`. In the last overflow it
+    runs `declare` (by default, clicking `` `Riichi · stake ${RIICHI_STAKE}` ``),
+    finishes the discard with a digit key, and calls `finishDeparture()`, so
+    it returns with a ride declared and the next equation on screen.
+
+  The tests:
   - Choose Riichi, Start Run: the HUD shows `Points 0`.
   - The opening hand is full, so each correct answer outside a ride
-    overflows and is discarded. Answer correctly until `Points` reaches
-    `RIICHI_STAKE` (build the random sequence in a loop over it); that
-    overflow offers the Riichi button. Press it: `Points 0`. Finish the
-    discard with a digit key; the round advances on its own
-    (`finishDeparture()`).
+    overflows and is discarded. Drive with
+    `earnStakeAndDeclareInOverflow(user)`: the last overflow offers the
+    Riichi button, pressing it leaves `Points 0`, and the round advances on
+    its own after the discard.
   - Two correct answers in the ride, with Next Round between them:
     `Points 2`, and the second feedback offers
     `` `Tsumo · bank ${getRiichiPot(2) + RIICHI_STAKE}` ``. Press it:
     `Points` `2 + getRiichiPot(2) + RIICHI_STAKE` [6].
-  - **Double presses (review focus 2).** Where Riichi is offered, `D` twice
-    leaves `Points` down by exactly one stake. Where Tsumo is offered, `T`
+  - **Double presses (review focus 2).** Where Riichi is offered (the
+    driver with `declare` pressing `D` twice), `Points` drops by exactly one
+    stake. Where Tsumo is offered, `T`
     twice banks once, and a `D` after it in the same feedback changes
     nothing.
 
@@ -179,11 +196,15 @@ their hand and equation, so the strip is the only difference.
   no `RiichiStrip` module, no Riichi mode button, no Points entry.
 
 - [ ] **5. Copy.** Add the keys above to `en` and `ko` in `messages.ts`,
-  exactly as spec §7.1 gives them.
+  exactly as spec §7.1 gives them. `howToPlay.riichi`'s "the fifth" /
+  "다섯 번째" stays literal although it names `RIICHI_RIDE_LIMIT`: it is the
+  spec's canonical copy.
 
 - [ ] **6. Components.**
   - `TitleScreen`: `MODES` gains `"riichi"` third; `MORE_TOPICS` gains
-    `"riichi"` after `"classic"`.
+    `"riichi"` after `"classic"`, rendered with `{ stake: RIICHI_STAKE }`.
+    The other topics take no values, and without them `{stake}` renders
+    literally.
   - `GameHud`: the `points` entry per the Interfaces block.
   - `RiichiStrip` with a CSS Module, inside the Tile House tokens. Role
     `img` with the localised name; five slots from
@@ -233,12 +254,16 @@ their hand and equation, so the strip is the only difference.
     row's top is `<= innerHeight`, so one jump brings Next Round, the call
     and the whole rack on screen (spec §8). This is a span, not a page
     scroll, so the stacked picker does not affect it.
+  - **The overflow span, a reading only.** For
+    `Riichi — overflow, Riichi offered`, read the rack's bottom minus the
+    overflow controls' top and report it. It is not asserted.
   - **Guard:** in each gallery reading, the `[data-tile]` width equals the
     app's at the same viewport, so the gallery stage lays the rack out as
     the app does.
   - **The instrument can fail:** at `393 × 400`, the answering reading
     reports `scrollHeight > innerHeight`; at `393 × 200`, the span exceeds
-    `innerHeight`.
+    `innerHeight`. Report the measured span beside the `393 × 200` result:
+    that check fails only if the span is over 200 px.
   - Select gallery states by their label, not by index.
 
 - [ ] **10. Run the browser suite.** `npm run test:e2e`. Expected: PASS. If
@@ -265,3 +290,5 @@ their hand and equation, so the strip is the only difference.
 - `riichi-fit.spec.ts` passes at both viewports in en and ko, and its
   instrument checks fail where they must.
 - All five gates are green, with clean output.
+- The word "playtest" appears in no code or comment this task writes: T96
+  greps for it.

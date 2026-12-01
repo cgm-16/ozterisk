@@ -22,6 +22,8 @@ depends_on: [T93]
 parallel_safe: false
 paths:
   - src/i18n/messages.ts
+  - src/i18n/interpolate.ts
+  - src/i18n/I18nContext.tsx
   - src/services/sharing.ts
   - src/services/sharing.test.ts
   - src/components/GameOverScreen/
@@ -39,7 +41,9 @@ numbers.
 
 ## Interfaces
 
-**Consumes** (T91): `GameState.riichi`. (T92): `hud.points`.
+**Consumes** (T91): `GameState.riichi`, `RIICHI_STAKE`, `getRiichiPot`,
+`makeRiichiState`. (T92): `hud.points`, and the App driver
+`earnStakeAndDeclareSamples()` / `earnStakeAndDeclareInOverflow`.
 
 **Produces:**
 
@@ -68,24 +72,31 @@ The heading and the Best tsumo label come from the dictionary; `Rounds` /
 `라운드` is the label the existing body already uses.
 
 Gallery entry, added to `gameOver`: id `riichi-game-over`, label
-`Riichi — game over`, from `makeGameOverState` with
-`riichi: { points: 14, bestTsumo: 7, ride: null }`.
+`Riichi — game over`, from
+`makeRiichiState(makeGameOverState(makeEquation(7, 8)), { points: 14, bestTsumo: getRiichiPot(3) })`.
+That is a best tsumo of a three-answer ride [at stake 1: 7].
+`makeRiichiState` sets the mode; `makeGameOverState` alone is Endless.
 
 ## Steps
 
 - [ ] **1. Failing tests.**
   - `sharing.test.ts`: `getShareStats` on a Riichi game over returns
     `{ mode: "riichi", won: false, points: 14, bestTsumo: 7, score, totalRounds, longestStreak }`.
-    `formatShareText` gives the exact text above for en and ko (add rows to
-    the existing `it.each`). A `@ts-expect-error` test: a Riichi
-    `ShareStats` cannot be `won: true`.
+    `formatShareText` gives the exact text above for en and ko, in a new
+    Riichi `it.each` with one row per language. The Classic `it.each` stays
+    untouched. A `@ts-expect-error` test: a Riichi `ShareStats` cannot be
+    `won: true`.
   - `GameOverScreen.test.tsx`: with Riichi stats, the stats list reads, in
     order, Points 14 (primary), Rounds played, Longest streak, Best tsumo 7,
     with no Score; the title and reason are Endless's. The Endless and
     Classic tests pass unedited.
-  - `App.test.tsx`, `Riichi` describe: a scripted run that banks once and
-    then misses out shows Points and Best tsumo on game over, and Copy
-    writes the Riichi share text to the clipboard dependency.
+  - `App.test.tsx`, `Riichi` describe: drive with T92's
+    `earnStakeAndDeclareInOverflow(user)`, ride, bank once, then miss out.
+    Game over shows Points and Best tsumo, and Copy writes the Riichi share
+    text to the clipboard dependency. The expected Points, Best tsumo,
+    Rounds and share text are computed from `RIICHI_STAKE`, `getRiichiPot`
+    and the scripted loop (the answers ridden, the rounds played), never
+    written as literals.
 
 - [ ] **2. Run them and record the failures.**
   `npx vitest run src/services src/components/GameOverScreen src/app --reporter=default`.
@@ -97,6 +108,16 @@ Gallery entry, added to `gameOver`: id `riichi-game-over`, label
   modes explicitly (a `switch` on `mode` with a `never` default), so a fourth
   mode cannot fall into another's branch. `formatShareText` builds Riichi's
   lines as above.
+
+  `share.riichiHeading`'s `{points}` is filled outside React, so `interpolate`
+  moves:
+  - out of `I18nContext.tsx` into `src/i18n/interpolate.ts`, exported, and
+    imported by both `I18nContext.tsx` and `sharing.ts`;
+  - not exported from `I18nContext.tsx`, which fails
+    `react-refresh/only-export-components`.
+
+  No test targets `interpolate` directly. The component and share tests
+  that go through it pass unedited.
 
 - [ ] **5. Game over.** `GameOverScreen` renders Riichi's stats list when
   `stats.mode === "riichi"`.
@@ -122,3 +143,5 @@ Gallery entry, added to `gameOver`: id `riichi-game-over`, label
 - The tests above pass; Endless and Classic share text is byte-identical to
   before.
 - All five gates are green, with clean output.
+- The word "playtest" appears in no code or comment this task writes: T96
+  greps for it.

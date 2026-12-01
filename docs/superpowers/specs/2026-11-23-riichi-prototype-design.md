@@ -482,7 +482,7 @@ the copy says "stake {stake}", not "{stake} points".
 | `riichi.strip` | Riichi: pot {pot}, the next answer adds {next}, banks itself at {limit} | 리치: 판돈 {pot}, 다음 정답 +{next}, {limit}에서 자동 정산 |
 | `riichi.idle` | Riichi: not declared | 리치: 선언 전 |
 | `riichi.pot` | pot {pot} · next +{next} | 판돈 {pot} · 다음 +{next} |
-| `result.bust` | Bust: the pot of {pot} and your stick are lost. | 실패: 판돈 {pot}과 건 포인트를 잃었습니다. |
+| `result.bust` | Bust: the pot of {pot} and your stick are lost. | 실패: 판돈 {pot}포인트와 건 포인트를 잃었습니다. |
 | `result.bustEmpty` | Bust: your stick is lost. | 실패: 건 포인트를 잃었습니다. |
 | `result.tsumo` | Tsumo: banked {amount}. | 쯔모: {amount}포인트를 받았습니다. |
 | `result.limit` | The pot is full: banked {amount}. | 판돈이 가득 찼습니다: {amount}포인트를 받았습니다. |

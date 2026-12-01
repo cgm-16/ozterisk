@@ -101,7 +101,9 @@ only the last (§6); Tsumo's button showing pot + stake; no declaring in the
 feedback that follows a discard (§3); the keyboard help naming `D` and `T`;
 375 × 660 as the narrow layout gate (§8); the copy's numbers filled from the
 dials, so a stake change touches no copy (§7.1); the stake-3 preview as a
-throwaway branch (§9.2). The Korean copy is a draft for Ori to judge (§7.1).
+throwaway branch (§9.2); a pressed call holding its place, focus moving to
+Next Round or the rack without scrolling, and the held tsumo line, so no
+press moves the page (§7). The Korean copy is a draft for Ori to judge (§7.1).
 
 ## 3. Rules
 
@@ -414,8 +416,10 @@ Fixed before the first tester, so the result cannot move the bar.
 - **Feedback controls.** **Next Round** stays the primary action. Beside it, as
   a secondary button: **Riichi · stake 1** when `canDeclareRiichi`, or
   **Tsumo · bank 8** when `canCallTsumo` (pot + stake). Neither is rendered
-  when it cannot be pressed. After a lock drop the round still waits for Next
-  Round or Tsumo.
+  when it cannot be pressed. A call just pressed keeps its place, hidden and
+  out of the accessibility tree and the tab order, so **Next Round** does not
+  move; focus that was on it moves to **Next Round**. After a lock drop the
+  round still waits for Next Round or Tsumo.
 - **The feedback scroll** (Ori's ruling, §2). In Riichi, when feedback opens
   with Riichi or Tsumo offered, the rack scrolls into view once, with the
   discard scroll's call (`scrollIntoView({ block: "nearest", behavior:
@@ -427,13 +431,22 @@ Fixed before the first tester, so the result cannot move the bar.
   taller than the viewport cannot stay scrolled; that holds only if §8's
   answering gate passes, and it is unmeasured.
 - **Overflow controls.** The discard instruction, plus **Riichi · stake 1**
-  when `canDeclareRiichi`. In a ride there is no `overflow` phase.
+  when `canDeclareRiichi`. In a ride there is no `overflow` phase. A pressed
+  Riichi keeps its place the same way, so neither the page nor the rack moves
+  between the press and the discard, the one tap that cannot be undone. Focus
+  that was on it moves to the rack, which `Enter` and `Space` cannot activate,
+  so a second `Enter` cannot discard a tile nobody chose. No focus move
+  scrolls the page.
 - **The locked drop.** The rack draws `lastResult.lockedDiscard` arriving on
-  the rail and leaving by the shipped `8c` exit (`oz-slide-off`). The feedback
+  the rail and leaving by the shipped `8c` exit (`oz-slide-off`). The rail
+  then stays, empty and one tile high, until the round changes, so the
+  waiting buttons do not move when the tile leaves. The feedback
   panel's reward count counts every tile that arrived, the dropped one
   included, and a line says the rack is locked.
 - **Feedback lines** in the existing live region: the bust, the bank and the
-  limit lines in §7.1, after the verdict.
+  limit lines in §7.1, after the verdict. While Tsumo is offered, the panel
+  holds one empty line where the tsumo line will appear, so pressing Tsumo
+  moves nothing below it.
 - **Game over.** "Game Over" and the existing reason. Stats: **Points**
   (primary), Rounds played, Longest streak, **Best tsumo**. `GameOverScreen`
   and `shareHeading` branch on `stats.mode`, as `getCapacity` does, so Riichi
@@ -486,7 +499,7 @@ the copy says "stake {stake}", not "{stake} points".
 | `result.bustEmpty` | Bust: your stick is lost. | 실패: 건 포인트를 잃었습니다. |
 | `result.tsumo` | Tsumo: banked {amount}. | 쯔모: {amount}포인트를 받았습니다. |
 | `result.limit` | The pot is full: banked {amount}. | 판돈이 가득 찼습니다: {amount}포인트를 받았습니다. |
-| `result.locked` | Rack locked: the newest tile slid off. | 타일판 잠김: 가장 새 타일이 버려졌습니다. |
+| `result.locked` | Rack locked: the newest tile, {digit}, slid off. | 타일판 잠김: 가장 새 타일({digit})이 버려졌습니다. |
 | `gameOver.bestTsumo` | Best tsumo | 최고 쯔모 |
 | `share.riichiHeading` | ozterisk Riichi — Points: {points} | ozterisk 리치 — 포인트: {points} |
 | `playtest.copyLog` | Copy playtest log | 플레이테스트 기록 복사 |
@@ -586,8 +599,9 @@ on top of it.
   strip, the controls, game over, the title), §1.11 (`D` and `T`), §1.17 (one
   sentence: Riichi's pot is not a difficulty curve, for §2's reasons, beside
   the sentence on Classic's descent).
-- `ui-i18n.md`: §1.12 (the strip in the screen order, and the feedback scroll
-  beside the discard scroll), §1.14 (copy, including the keyboard line), §1.15
+- `ui-i18n.md`: §1.12 (the strip in the screen order, the feedback scroll
+  beside the discard scroll, and the held places and focus moves that keep a
+  press from moving the page), §1.14 (copy, including the keyboard line), §1.15
   (the Riichi share format).
 - `docs/plan/traceability.md`: the new requirements and their evidence.
 

@@ -626,6 +626,17 @@ describe("Riichi", () => {
     expect(hudField("Points")).toBe("0");
   });
 
+  it("stops Space on the rack the Riichi press focused from scrolling the page", async () => {
+    const user = userEvent.setup();
+    renderApp(earnStakeAndDeclareSamples(), { initialLanguage: "en" });
+    await earnStakeAndDeclareInOverflow(user, async () => {
+      await user.click(screen.getByRole("button", { name: `Riichi · stake ${RIICHI_STAKE}` }));
+      const rack = document.querySelector(`.${rackStyles.rack}`)!;
+      expect(document.activeElement).toBe(rack);
+      expect(fireEvent.keyDown(rack, { key: " " }), "keydown not cancelled").toBe(false);
+    });
+  });
+
   // Two answers in the ride, each locked rather than overflowing: its rewards,
   // then the equation Next Round draws, then the second answer's rewards.
   const rideSamples = () => [

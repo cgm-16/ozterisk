@@ -48,6 +48,19 @@ const readSession = (file: string) => {
   });
 };
 const sessionsByTester = new Map<string, LogRecord[][]>();
+// A glob sorts fay.2.jsonl before fay.jsonl, which would move the "second bust";
+// refuse a session that comes before an earlier one of the same tester.
+const lastSession = new Map<string, { file: string; n: number }>();
+for (const file of files) {
+  const [name, second] = basename(file).split(".") as [string, string];
+  const n = /^\d+$/.test(second) ? Number(second) : 0;
+  const last = lastSession.get(name);
+  if (last && n < last.n) {
+    console.error(`${file} comes after ${last.file}, but is an earlier session of ${name}: give ${name}.jsonl, then ${name}.2.jsonl, ${name}.3.jsonl in order`);
+    process.exit(1);
+  }
+  lastSession.set(name, { file, n });
+}
 for (const file of files) {
   const name = basename(file).split(".")[0]!;
   sessionsByTester.set(name, [...(sessionsByTester.get(name) ?? []), readSession(file)]);

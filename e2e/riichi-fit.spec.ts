@@ -373,7 +373,8 @@ for (const viewport of VIEWPORTS) {
       const at = `${locale} ${viewport.width} × ${viewport.height}`;
       await seedRandom(page, SEED);
       // A dozen rounds of moments to sit through otherwise; what is read is the
-      // layout at rest, which motion does not change.
+      // rack's top and Next Round's box before and after the press. Motion changes
+      // their absolute position, not the difference the test asserts.
       await page.emulateMedia({ reducedMotion: "reduce" });
       await load(page, "/", locale, viewport);
       await page.getByRole("button", { name: /^(Riichi|리치)/ }).click();

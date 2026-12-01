@@ -103,7 +103,7 @@ export const FACE_RATE_END = 0.2;
  * every ride length. Stake 3 triples every pot and makes the call rarer.
  * Range: integer >= 1; 1 and 3 are the values the break-even guard covers.
  */
-export const RIICHI_STAKE = 1;
+export const RIICHI_STAKE = 3;
 
 /**
  * Answers before a Riichi ride banks itself.

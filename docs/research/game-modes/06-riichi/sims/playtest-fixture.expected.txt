@@ -1,0 +1,15 @@
+testers 6 · records 45
+declare: 13 records, mean q 0.984
+pass: 5 records, mean q 0.445
+difference 0.538
+criterion 1 (rack-blind): keep
+alice: 2 busts, declared after the second: yes, chance to call after it: yes
+bram: 2 busts, declared after the second: no, chance to call after it: no
+cora: 2 busts, declared after the second: no, chance to call after it: no
+dana: 2 busts, declared after the second: yes, chance to call after it: yes
+erin: 2 busts, declared after the second: no, chance to call after it: yes
+criterion 2 (busts end the call): DROP
+criterion 2, eligible only (pending Ori's ruling): keep
+excluded for no chance to call after the second bust: 2 of 5
+mean answers per banked ride: 3.500 over 2 rides
+ride or tsumo choices against the bank rule at m = 1: 4 of 10

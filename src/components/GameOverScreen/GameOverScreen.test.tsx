@@ -259,6 +259,28 @@ describe("GameOverScreen", () => {
     expect(container.querySelector(`.${styles.chop}`)).toBeInTheDocument();
   });
 
+  it("renders no Copy playtest log button without playtestLog", () => {
+    renderScreen();
+    expect(screen.queryByRole("button", { name: "Copy playtest log" })).not.toBeInTheDocument();
+  });
+
+  it("renders Copy playtest log after Copy, and a click writes playtestLog's text and reports the copy", async () => {
+    const writeClipboard = vi.fn().mockResolvedValue(undefined);
+    const playtestLog = vi.fn().mockReturnValue("a log line");
+    renderScreen({ dependencies: { writeClipboard }, playtestLog });
+
+    const buttons = screen.getAllByRole("button").map((button) => button.textContent);
+    expect(buttons.indexOf("Copy playtest log")).toBe(buttons.indexOf("Copy Result") + 1);
+    expect(playtestLog).not.toHaveBeenCalled();
+
+    await userEvent.click(screen.getByRole("button", { name: "Copy playtest log" }));
+
+    await waitFor(() => expect(writeClipboard).toHaveBeenCalledTimes(1));
+    expect(playtestLog).toHaveBeenCalledTimes(1);
+    expect(writeClipboard).toHaveBeenCalledWith("a log line");
+    expect(screen.getByRole("status")).toHaveTextContent("Result copied.");
+  });
+
   it("shows an inline failure status when the clipboard write rejects", async () => {
     const writeClipboard = vi.fn().mockRejectedValue(new Error("denied"));
     renderScreen({ dependencies: { writeClipboard } });

@@ -1,0 +1,15 @@
+{"run":1,"round":1,"stake":1,"rack":"0123456789","points":0,"ride":{"answers":0,"pot":0},"event":"correct","choice":"declare"}
+{"run":1,"round":2,"stake":1,"rack":"0123456789","points":1,"ride":{"answers":1,"pot":1},"event":"correct","choice":"ride"}
+{"run":1,"round":3,"stake":1,"rack":"1234","points":2,"ride":{"answers":2,"pot":3},"event":"correct","choice":"ride"}
+{"run":1,"round":4,"stake":1,"rack":"1234","points":2,"ride":null,"event":"bust","choice":"pass"}
+{"run":1,"round":5,"stake":1,"rack":"123456789","points":2,"ride":{"answers":0,"pot":0},"event":"correct","choice":"declare"}
+{"run":1,"round":6,"stake":1,"rack":"123456789","points":2,"ride":null,"event":"bust","choice":"pass"}
+{"run":1,"round":7,"stake":1,"rack":"0123456789","points":2,"ride":{"answers":0,"pot":0},"event":"correct","choice":"declare"}
+{"run":1,"round":8,"stake":1,"rack":"0123456789","points":3,"ride":{"answers":1,"pot":1},"event":"correct","choice":"ride"}
+{"run":1,"round":9,"stake":1,"rack":"0123456789","points":5,"ride":null,"event":"tsumo","choice":"tsumo"}
+{"run":2,"round":1,"stake":1,"rack":"0123456789","points":0,"ride":{"answers":0,"pot":0},"event":"correct","choice":"declare"}
+{"run":2,"round":2,"stake":1,"rack":"0123456789","points":1,"ride":{"answers":1,"pot":1},"event":"correct","choice":"ride"}
+{"run":2,"round":3,"stake":1,"rack":"0123456789","points":2,"ride":{"answers":2,"pot":3},"event":"correct","choice":"ride"}
+{"run":2,"round":4,"stake":1,"rack":"0123456789","points":3,"ride":{"answers":3,"pot":7},"event":"correct","choice":"ride"}
+{"run":2,"round":5,"stake":1,"rack":"123456789","points":4,"ride":{"answers":4,"pot":15},"event":"correct","choice":"ride"}
+{"run":2,"round":6,"stake":1,"rack":"0123456789","points":21,"ride":null,"event":"limit","choice":"none"}

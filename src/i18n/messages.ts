@@ -125,6 +125,9 @@ const en = {
       nbr: "Digits {low} to {high}",
     },
   },
+  playtest: {
+    copyLog: "Copy playtest log",
+  },
 } as const;
 
 const ko = {
@@ -236,6 +239,9 @@ const ko = {
       high: "숫자 5–9",
       nbr: "숫자 {low}–{high}",
     },
+  },
+  playtest: {
+    copyLog: "플레이테스트 기록 복사",
   },
 } as const satisfies MessageShape<typeof en>;
 

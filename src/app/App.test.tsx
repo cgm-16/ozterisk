@@ -11,6 +11,7 @@ import type { ShareDependencies } from "../services/sharing";
 import { sequenceRandom, sequentialIds } from "../test/fixtures";
 import rackStyles from "../components/TileInventory/TileInventory.module.css";
 import { App, type AppDependencies } from "./App";
+import type { PlaytestRecord } from "./playtestLog";
 
 // Mirrors the 45-entry unordered-pair pool generateEquation samples from
 // (src/game/generators.ts: left 1..9, right left..9), so a test can address a
@@ -757,5 +758,137 @@ describe("Riichi", () => {
     expect(shareDependencies.writeClipboard).toHaveBeenCalledWith(
       `ozterisk Riichi — Points: ${FINAL_POINTS}\nRounds: ${PLAYED_ROUNDS}\nBest tsumo: ${BEST_TSUMO}\n\nCan you beat it?\nhttps://example.test/`,
     );
+  });
+  // The playtest log: the scripted run declares, rides one answer and banks,
+  // passes once in an overflow, then misses until the rack runs out. One record
+  // is built per draw as the script plays, from the dials and the loop.
+  describe("playtest log", () => {
+    const COPY_LOG = "Copy playtest log";
+    const FULL_RACK = "0123456789";
+    const rackAfter = (spent: number[]) =>
+      [...FULL_RACK].filter((digit) => !spent.includes(Number(digit))).join("");
+
+    // A record's lines come out in this key order, so the literal below keeps it.
+    function record(run: number, round: number, fields: Omit<PlaytestRecord, "run" | "round" | "stake">) {
+      return JSON.stringify({ run, round, stake: RIICHI_STAKE, ...fields });
+    }
+
+    function firstRunLines(): string[] {
+      const lines: string[] = [];
+      let round = 0;
+      // The points earned toward the stake: no call yet, until the last.
+      for (let answer = 1; answer <= RIICHI_STAKE; answer++) {
+        const declared = answer === RIICHI_STAKE;
+        lines.push(
+          record(1, ++round, {
+            rack: FULL_RACK,
+            points: declared ? 0 : answer,
+            ride: declared ? { answers: 0, pot: 0 } : null,
+            event: "correct",
+            choice: declared ? "declare" : "none",
+          }),
+        );
+      }
+      lines.push(
+        record(1, ++round, { rack: FULL_RACK, points: FINAL_POINTS, ride: null, event: "tsumo", choice: "tsumo" }),
+      );
+      lines.push(
+        record(1, ++round, { rack: FULL_RACK, points: FINAL_POINTS + 1, ride: null, event: "correct", choice: "pass" }),
+      );
+      const spent: number[] = [];
+      for (const digits of MISSES) {
+        spent.push(...digits);
+        const rack = rackAfter(spent);
+        lines.push(
+          record(1, ++round, {
+            rack,
+            points: FINAL_POINTS + 1,
+            ride: null,
+            event: "miss",
+            choice: rack.length >= 2 ? "pass" : "none",
+          }),
+        );
+      }
+      return lines;
+    }
+
+    // The second run misses from the start, with no points to call on.
+    function secondRunLines(): string[] {
+      const spent: number[] = [];
+      return MISSES.map((digits, index) => {
+        spent.push(...digits);
+        return record(2, index + 1, { rack: rackAfter(spent), points: 0, ride: null, event: "miss", choice: "none" });
+      });
+    }
+
+    async function playLoggedRun(user: ReturnType<typeof userEvent.setup>) {
+      await earnStakeAndDeclareInOverflow(user);
+      await answerRiichiPair(user);
+      await user.click(screen.getByRole("button", { name: `Tsumo · bank ${BEST_TSUMO + RIICHI_STAKE}` }));
+      await user.click(screen.getByRole("button", { name: "Next Round" }));
+      // The pass: a correct answer outside a ride overflows, and the discard is
+      // made without declaring.
+      await answerRiichiPair(user);
+      await user.keyboard("9");
+      finishDeparture();
+      for (const digits of MISSES) {
+        await user.keyboard(digits.join(""));
+        await user.click(screen.getByRole("button", { name: "Submit" }));
+        await user.click(screen.getByRole("button", { name: "Next Round" }));
+      }
+    }
+
+    const loggedSamples = () => [
+      ...earnStakeAndDeclareSamples(),
+      ...RIICHI_REWARDS,
+      ...equationSamples(...RIICHI_PAIR),
+      ...RIICHI_REWARDS,
+      ...missSamples(),
+      ...missSamples(),
+    ];
+
+    it.each([false, true])(
+      "copies every run's records in run and round order, one per draw (StrictMode %s)",
+      async (strictMode) => {
+        const user = userEvent.setup();
+        const { shareDependencies } = renderApp(loggedSamples(), { initialLanguage: "en", strictMode });
+        await playLoggedRun(user);
+
+        expect(screen.getByRole("heading", { name: "Game Over" })).toBeInTheDocument();
+        await user.click(screen.getByRole("button", { name: COPY_LOG }));
+        await waitFor(() => expect(shareDependencies.writeClipboard).toHaveBeenCalledTimes(1));
+        expect(shareDependencies.writeClipboard).toHaveBeenLastCalledWith(firstRunLines().join("\n"));
+        expect(screen.getByRole("status")).toHaveTextContent("Result copied.");
+
+        // Play Again without copying anything more, then a short second run.
+        await user.click(screen.getByRole("button", { name: "Play Again" }));
+        for (const digits of MISSES) {
+          await user.keyboard(digits.join(""));
+          await user.click(screen.getByRole("button", { name: "Submit" }));
+          await user.click(screen.getByRole("button", { name: "Next Round" }));
+        }
+        await user.click(screen.getByRole("button", { name: COPY_LOG }));
+        await waitFor(() => expect(shareDependencies.writeClipboard).toHaveBeenCalledTimes(2));
+        expect(shareDependencies.writeClipboard).toHaveBeenLastCalledWith(
+          [...firstRunLines(), ...secondRunLines()].join("\n"),
+        );
+      },
+    );
+
+    it("renders no such button at an Endless game over", async () => {
+      const user = userEvent.setup();
+      renderApp(lossRandomValues(), { initialLanguage: "en" });
+      await driveToGameOver(user);
+      expect(screen.getByRole("heading", { name: "Game Over" })).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: COPY_LOG })).not.toBeInTheDocument();
+    });
+
+    it("renders no such button at a Classic win", async () => {
+      const user = userEvent.setup();
+      renderApp(classicWinRandomValues(), { initialLanguage: "en" });
+      await playClassicToFloor(user);
+      expect(screen.getByRole("heading", { name: "Run Complete" })).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: COPY_LOG })).not.toBeInTheDocument();
+    });
   });
 });

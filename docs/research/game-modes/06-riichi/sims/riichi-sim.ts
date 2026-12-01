@@ -5,8 +5,9 @@ import { gameReducer } from "../../../../../src/game/gameReducer.ts";
 import { createInitialInventory, createTitleState } from "../../../../../src/game/factories.ts";
 import { generateKindEquation, generateRewardTiles } from "../../../../../src/game/generators.ts";
 import { answerMatches, canConstruct, getAnswerLength, getRewardCount } from "../../../../../src/game/selectors.ts";
-import { INVENTORY_CAPACITY, KIND_EQUATION_RATE } from "../../../../../src/game/balance.ts";
+import { INVENTORY_CAPACITY } from "../../../../../src/game/balance.ts";
 import type { Digit, GameState, Tile } from "../../../../../src/game/types.ts";
+import { PRODUCTS, COVER, WEIGHT, MISS_COST, CLIFF, digitOf, counts, maskOf, distinct, qOf, shouldBank } from "./coverage.ts";
 
 const EXP = process.argv[3] ?? "calib";
 const RUNS = Number(process.argv[4] ?? 2000);
@@ -20,29 +21,6 @@ function mulberry32(seed: number) {
   };
 }
 
-// ---- coverage by digit-presence mask (no product of 1-9 pairs repeats a digit)
-const PRODUCTS: number[] = [];
-for (let a = 1; a <= 9; a++) for (let b = a; b <= 9; b++) PRODUCTS.push(a * b);
-const PMASK = PRODUCTS.map((p) => [...String(p)].reduce((m, ch) => m | (1 << Number(ch)), 0));
-const COVER = new Int32Array(1024);
-for (let m = 0; m < 1024; m++) COVER[m] = PMASK.filter((pm) => (pm & m) === pm).length;
-const WEIGHT = Array.from({ length: 10 }, (_, d) => PMASK.filter((pm) => pm & (1 << d)).length);
-const MISS_COST = PRODUCTS.reduce((s, p) => s + String(p).length, 0) / PRODUCTS.length;
-const CLIFF = MISS_COST / (1 + MISS_COST);
-
-const digitOf = (t: Tile) => ("digit" in t ? t.digit : -1);
-function counts(tiles: readonly Tile[]) {
-  const c = new Array(10).fill(0);
-  for (const t of tiles) c[digitOf(t)]++;
-  return c;
-}
-const maskOf = (c: number[]) => c.reduce((m, n, d) => (n > 0 ? m | (1 << d) : m), 0);
-const distinct = (c: number[]) => c.filter((n) => n > 0).length;
-// P(next equation is buildable) under the shipped kind bias (generateKindEquation).
-function qOf(c: number[]) {
-  const cov = COVER[maskOf(c)];
-  return cov === 0 ? 0 : KIND_EQUATION_RATE + (1 - KIND_EQUATION_RATE) * (cov / 45);
-}
 // Coverage lost if one tile of digit d leaves; duplicates cost nothing.
 function loss(c: number[], d: number) {
   if (c[d] >= 2) return 0;
@@ -75,7 +53,7 @@ type Policy = { name: string; declare: (x: Ctx, r: () => number) => boolean; ban
 type Rules = { stake: number; cap: number; lock: boolean; side: boolean; double?: boolean; limit?: number; scale?: number };
 const gain = (k: number, R: Rules) => (R.scale ?? 1) * (R.double ? 2 ** (k - 1) : Math.min(k, R.cap));
 const myopicBank = (m: number, R: Rules) => (x: Ctx) =>
-  (1 - x.q) * (x.pot + R.stake) > m * x.q * gain(x.k + 1, R);
+  shouldBank(x.q, x.pot, R.stake, gain(x.k + 1, R), m);
 
 function families(R: Rules): Policy[] {
   const P: Policy[] = [{ name: "NEVER", declare: () => false, bank: () => true }];

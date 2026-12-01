@@ -23,6 +23,9 @@ export interface GameOverScreenProps {
   url: string;
   dependencies: ShareDependencies;
   onPlayAgain(): void;
+  /** Preview only: returns the playtest log of every Riichi run since the page
+   * loaded. Renders Copy playtest log, which calls it on click. */
+  playtestLog?: () => string;
 }
 
 export function GameOverScreen({
@@ -32,6 +35,7 @@ export function GameOverScreen({
   url,
   dependencies,
   onPlayAgain,
+  playtestLog,
 }: GameOverScreenProps) {
   const { t, language } = useI18n();
   // "shared" renders no inline message: a successful native share hands off
@@ -48,6 +52,11 @@ export function GameOverScreen({
     const text = formatShareText(stats, language, url);
     const outcome = await copyResult(text, dependencies);
     setStatus(outcome);
+  };
+
+  const handleCopyLog = async () => {
+    if (!playtestLog) return;
+    setStatus(await copyResult(playtestLog(), dependencies));
   };
 
   return (
@@ -134,6 +143,11 @@ export function GameOverScreen({
           <ActionButton variant="ghost" onClick={handleCopy}>
             {t("action.copy")}
           </ActionButton>
+          {playtestLog && (
+            <ActionButton variant="ghost" onClick={handleCopyLog}>
+              {t("playtest.copyLog")}
+            </ActionButton>
+          )}
         </div>
       </div>
       {/* The chop is reinforcement, never the confirmation itself: §1.12 asks

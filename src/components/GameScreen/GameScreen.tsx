@@ -91,7 +91,11 @@ export function GameScreen({ state, dispatch, onSubmit, onNextRound }: GameScree
   const rewardTiles =
     lastResult === null
       ? []
-      : state.inventory.filter((tile) => lastResult.rewardTileIds.includes(tile.id));
+      : [
+          ...state.inventory.filter((tile) => lastResult.rewardTileIds.includes(tile.id)),
+          // The lock dropped it in the transition that gave it, so it is not in the hand.
+          ...(lastResult.lockedDiscard ? [lastResult.lockedDiscard] : []),
+        ];
   const declarable = canDeclareRiichi(state);
   const bankable = canCallTsumo(state);
   const riichiCall = (declarable || declared) && (
@@ -150,7 +154,7 @@ export function GameScreen({ state, dispatch, onSubmit, onNextRound }: GameScree
         />
       )}
 
-      <FeedbackPanel result={lastResult} rewardTiles={rewardTiles} />
+      <FeedbackPanel result={lastResult} rewardTiles={rewardTiles} tsumoOffered={bankable} />
 
       {state.phase === "answering" && (
         <div className={styles.actions}>
@@ -221,6 +225,7 @@ export function GameScreen({ state, dispatch, onSubmit, onNextRound }: GameScree
         // A call is a reading of the rack, which sits mostly below the fold in
         // feedback on a phone; the controls above it come along.
         reveal={state.phase === "feedback" && (declarable || bankable)}
+        lockedDrop={state.phase === "feedback" ? lastResult?.lockedDiscard : undefined}
         onSettled={() => {
           if (advancesAlone) setRackSettled(state.totalRounds);
         }}

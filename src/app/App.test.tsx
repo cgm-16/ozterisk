@@ -678,4 +678,35 @@ describe("Riichi", () => {
     expect(hudField("Points")).toBe(banked);
     expect(screen.queryByRole("img", { name: /^Riichi: pot/ })).not.toBeInTheDocument();
   });
+  // A correct answer inside a ride overflows, and the lock drops the newest
+  // tile itself: the round waits for Next Round, and the drop never reaches the
+  // auto-advance a discard's exit does. Its rewards, then the equation Next
+  // Round draws, follow the declaring overflow's draws.
+  it("locks the rack on an overflow in a ride, waits for Next Round, and busts on a later miss", async () => {
+    const user = userEvent.setup();
+    renderApp(
+      [...earnStakeAndDeclareSamples(), ...RIICHI_REWARDS, ...equationSamples(...RIICHI_PAIR)],
+      { initialLanguage: "en" },
+    );
+    await earnStakeAndDeclareInOverflow(user);
+    const points = hudField("Points");
+    const round = hudField("Round");
+
+    await answerRiichiPair(user);
+    expect(screen.getByText("Rack locked: the newest tile, 9, slid off.")).toBeInTheDocument();
+    expect(document.querySelector("[data-departing]")).not.toBeNull();
+    finishDeparture();
+    expect(document.querySelector("[data-departing]")).toBeNull();
+    expect(hudField("Round")).toBe(round); // the round did not advance on its own
+    expect(screen.getByRole("button", { name: "Next Round" })).toBeInTheDocument();
+    expect(hudField("Points")).toBe(String(Number(points) + 1));
+
+    await user.click(screen.getByRole("button", { name: "Next Round" }));
+    expect(hudField("Round")).toBe(String(Number(round) + 1));
+    const beforeBust = hudField("Points");
+    await user.keyboard("5");
+    await user.click(screen.getByRole("button", { name: "Submit" }));
+    expect(screen.getByText(`Bust: the pot of ${getRiichiPot(1)} and your stick are lost.`)).toBeInTheDocument();
+    expect(hudField("Points")).toBe(beforeBust);
+  });
 });

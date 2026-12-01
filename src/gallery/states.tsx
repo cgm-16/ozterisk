@@ -387,6 +387,27 @@ const RIICHI_FEEDBACK_TSUMO_STATE = submitCorrectly(
   RIICHI_REWARDS,
 );
 
+// One answer into a ride, from a full hand: the lock drops the newest arrival
+// on the rail, and the ride is still short of its limit, so Tsumo is offered.
+const RIICHI_FEEDBACK_LOCKED_STATE = submitCorrectly(
+  riichiRound(RIICHI_STAKE + 1, createInitialInventory(sequentialIds()), {
+    points: 1,
+    ride: { answers: 1, pot: getRiichiPot(1) },
+  }),
+  ["tile-9"],
+  [makeTile(0, "reward-0"), makeTile(1, "reward-1")],
+);
+
+// A miss two answers into a ride loses the pot and the stick, and the points
+// left cover the stake, so Riichi is offered again.
+const RIICHI_FEEDBACK_BUST_STATE = gameReducer(
+  makeRiichiState(INCORRECT_FULL_STATE, {
+    points: RIICHI_STAKE,
+    ride: { answers: 2, pot: getRiichiPot(2) },
+  }),
+  { type: "SUBMIT_INCORRECT" },
+);
+
 // The answer that earns the stake, from a full hand: outside a ride it
 // overflows as Endless's does, and the call is offered beside the discard.
 const RIICHI_OVERFLOW_DECLARE_STATE = submitCorrectly(
@@ -532,6 +553,16 @@ export const GALLERY_STATES: Record<GamePhase | "interaction", GalleryEntry[]> =
       id: "riichi-feedback-tsumo",
       label: "Riichi — feedback, Tsumo offered",
       render: () => renderGameScreen(RIICHI_FEEDBACK_TSUMO_STATE),
+    },
+    {
+      id: "riichi-feedback-locked",
+      label: "Riichi — feedback after a lock drop",
+      render: () => renderGameScreen(RIICHI_FEEDBACK_LOCKED_STATE),
+    },
+    {
+      id: "riichi-feedback-bust",
+      label: "Riichi — feedback after a bust",
+      render: () => renderGameScreen(RIICHI_FEEDBACK_BUST_STATE),
     },
   ],
   overflow: [

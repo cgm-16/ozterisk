@@ -48,6 +48,9 @@ export interface TileInventoryProps {
   /** Scrolls the rack into view once each time this turns true, as a discard
    * does (§1.12). Riichi sets it while feedback offers a call. */
   reveal?: boolean;
+  /** A tile that arrived and was dropped in the same transition (Riichi's
+   * lock). Drawn once on the rail, leaving by 8c; never seated or counted. */
+  lockedDrop?: TileModel;
   /** The rack's container, for a caller that moves focus onto it. Given one,
    * the rack takes focus from script and stays out of the tab order. */
   ref?: Ref<HTMLDivElement | null>;
@@ -72,6 +75,7 @@ export function TileInventory({
   onTile,
   onSettled,
   reveal = false,
+  lockedDrop,
   ref,
 }: TileInventoryProps) {
   const { t } = useI18n();
@@ -138,7 +142,16 @@ export function TileInventory({
     }
     return drops;
   };
+  // The locked drop is not part of any discard: it keeps its own retired id, so
+  // a rerender with the same tile does not replay the exit, and it never
+  // reaches `departure`, `settled` or onSettled.
+  const [retiredDrop, setRetiredDrop] = useState<string | null>(null);
+  const drawnDrop = lockedDrop !== undefined && lockedDrop.id !== retiredDrop ? lockedDrop : null;
   const retire = (tileId: string) => {
+    if (tileId === lockedDrop?.id) {
+      setRetiredDrop(tileId);
+      return;
+    }
     const drops = measureDrops();
     setDeparture((current) => {
       if (current === null) return current;
@@ -390,10 +403,13 @@ export function TileInventory({
       {/* The rail is in flow above the tray, and 8a·2's offsets were measured
           with it there. It stays, empty and one tile high, until the last
           dropping tile lands: gone with the fall, it would lift every seat by
-          its height mid-drop and start the tile that far above its perch. */}
-      {(perched.length > 0 || dropping.size > 0) && (
+          its height mid-drop and start the tile that far above its perch. The
+          lock's drop keeps it for as long as the result holds the tile, so it
+          collapses with the round change and not under a waiting player. */}
+      {(perched.length > 0 || dropping.size > 0 || lockedDrop !== undefined) && (
         <div className={`${styles.rail}${tier ? ` ${styles.railOverTray}` : ""}`}>
           {perched.map((tile) => renderTile(tile, null))}
+          {drawnDrop && renderTile(drawnDrop, null)}
         </div>
       )}
       <div className={`${styles.inventory}${tier ? ` ${styles.tray}` : ""}`}>

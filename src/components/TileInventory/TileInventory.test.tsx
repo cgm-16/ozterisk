@@ -762,3 +762,58 @@ describe("TileInventory", () => {
     });
   });
 });
+
+// Riichi's lock drops the newest arrival in the transition that gave it, so the
+// hand never held it: it is drawn once on the rail from the prop, leaves by 8c,
+// and is never seated, counted or given a button.
+describe("TileInventory's locked drop", () => {
+  const hand = () => Array.from({ length: 10 }, (_, index) => tile((index % 10) as Digit, `s${index}`));
+  const dropped = tile(7, "dropped", true);
+  const dropCells = (container: HTMLElement) =>
+    Array.from(container.querySelectorAll<HTMLElement>(`.${rackStyles.rail} [data-departing]`));
+
+  it("draws it as a departing cell on the rail, hidden, with no button, and leaves the seats as they were", () => {
+    const { container } = renderInventory({ tiles: hand(), mode: "readOnly", lockedDrop: dropped });
+    const [drop, ...others] = dropCells(container);
+    expect(others).toHaveLength(0);
+    expect(drop).toHaveAttribute("data-departing", "dropped");
+    expect(drop).toHaveClass(rackStyles.cellDeparting);
+    expect(drop).toHaveAttribute("aria-hidden", "true");
+    expect(animationOn(drop)).toBe("oz-slide-off");
+    expect(drop.querySelector("button")).toBeNull();
+    expect(cellCount(container)).toBe(10);
+    expect(screen.getAllByRole("button")).toHaveLength(10);
+  });
+
+  it("removes it when its exit ends, without settling a discard", () => {
+    const { container, onSettled } = renderInventory({ tiles: hand(), mode: "readOnly", lockedDrop: dropped });
+    endAnimation(dropCells(container)[0]);
+    expect(dropCells(container)).toHaveLength(0);
+    // The rail stays, empty, so nothing below it moves before the round changes.
+    expect(container.querySelector(`.${rackStyles.rail}`)).toBeEmptyDOMElement();
+    expect(onSettled).not.toHaveBeenCalled();
+  });
+
+  it("does not draw the same tile again on a rerender, and draws a different one", () => {
+    const { container, rerender } = renderInventory({ tiles: hand(), mode: "readOnly", lockedDrop: dropped });
+    endAnimation(dropCells(container)[0]);
+    rerender({ tiles: hand(), mode: "readOnly", lockedDrop: dropped });
+    expect(dropCells(container)).toHaveLength(0);
+    rerender({ tiles: hand(), mode: "readOnly", lockedDrop: tile(3, "another", true) });
+    expect(dropCells(container).map((cell) => cell.getAttribute("data-departing"))).toEqual(["another"]);
+  });
+
+  it("retires on animationcancel of its exit, and ignores the cancel of another animation", () => {
+    const { container, onSettled } = renderInventory({ tiles: hand(), mode: "readOnly", lockedDrop: dropped });
+    fireEvent(dropCells(container)[0], cancelEvent("oz-fire"));
+    expect(dropCells(container)).toHaveLength(1);
+    fireEvent(dropCells(container)[0], cancelEvent("oz-slide-off"));
+    expect(dropCells(container)).toHaveLength(0);
+    expect(onSettled).not.toHaveBeenCalled();
+  });
+
+  it("draws nothing without one", () => {
+    const { container } = renderInventory({ tiles: hand(), mode: "readOnly" });
+    expect(dropCells(container)).toHaveLength(0);
+  });
+});

@@ -80,6 +80,11 @@ const en = {
     submitted: "Your answer: {value}",
     answer: "Correct answer: {value}",
     rewards: "Received {count} tiles",
+    bust: "Bust: the pot of {pot} and your stick are lost.",
+    bustEmpty: "Bust: your stick is lost.",
+    tsumo: "Tsumo: banked {amount}.",
+    limit: "The pot is full: banked {amount}.",
+    locked: "Rack locked: the newest tile, {digit}, slid off.",
   },
   overflow: {
     // Classic can require two (a seal on the submission that overflows), so
@@ -187,6 +192,11 @@ const ko = {
     submitted: "제출한 답: {value}",
     answer: "정답: {value}",
     rewards: "타일 {count}개 획득",
+    bust: "실패: 판돈 {pot}포인트와 건 포인트를 잃었습니다.",
+    bustEmpty: "실패: 건 포인트를 잃었습니다.",
+    tsumo: "쯔모: {amount}포인트를 받았습니다.",
+    limit: "판돈이 가득 찼습니다: {amount}포인트를 받았습니다.",
+    locked: "타일판 잠김: 가장 새 타일({digit})이 버려졌습니다.",
   },
   overflow: {
     instructionOne: "버릴 타일 1개를 선택하세요.",

@@ -1087,4 +1087,62 @@ describe("GameScreen in Riichi", () => {
       expect(onNextRound).toHaveBeenCalledTimes(1);
     });
   });
+  // The lock's drop: the reducer never put the tile in the hand, so the result
+  // is the only place it lives. The rack draws it leaving, the panel counts it.
+  describe("a lock drop", () => {
+    const dropped = makeTile(7, "dropped", true);
+    const locked = () => {
+      const state = feedback({ points: 2, ride: { answers: 1, pot: getRiichiPot(1) } });
+      const inventory = makeOverflowInventory(10);
+      return {
+        ...state,
+        inventory,
+        lastResult: {
+          ...state.lastResult!,
+          kind: "correct" as const,
+          rewardTileIds: [inventory[9]!.id, dropped.id],
+          lockedDiscard: dropped,
+        },
+      };
+    };
+
+    it("draws the dropped tile leaving the rail and counts it among the arrivals", () => {
+      const { container } = renderScreen(locked());
+      expect(container.querySelector(`.${rackStyles.rail} [data-departing="dropped"]`)).not.toBeNull();
+      expect(screen.getByText("Received 2 tiles")).toBeInTheDocument();
+      expect(screen.getByText("Rack locked: the newest tile, 7, slid off.")).toBeInTheDocument();
+    });
+
+    it("still offers Next Round and Tsumo, and removes the dropped tile when its exit ends", () => {
+      const { container, dispatch } = renderScreen(locked());
+      expect(screen.getByRole("button", { name: "Next Round" })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: `Tsumo · bank ${getRiichiPot(1) + RIICHI_STAKE}` })).toBeInTheDocument();
+      const drop = container.querySelector(`[data-departing="dropped"]`)!;
+      fireEvent.animationEnd(drop);
+      fireEvent(drop, new Event("webkitAnimationEnd", { bubbles: true }));
+      expect(container.querySelector(`[data-departing="dropped"]`)).toBeNull();
+      expect(dispatch).not.toHaveBeenCalled();
+    });
+
+    // A feedback that advances alone (a discard's) would advance on the rack's
+    // settling. The drop's exit is no discard's, so it must not feed that path.
+    it("never feeds the auto-advance a discard's feedback waits on", () => {
+      const state = locked();
+      const { container, onNextRound } = renderScreen({
+        ...state,
+        lastResult: { ...state.lastResult!, discarded: true },
+      });
+      const drop = container.querySelector(`[data-departing="dropped"]`)!;
+      fireEvent.animationEnd(drop);
+      fireEvent(drop, new Event("webkitAnimationEnd", { bubbles: true }));
+      expect(onNextRound).not.toHaveBeenCalled();
+    });
+
+    // A stale result outside feedback must not draw its drop.
+    it("draws no drop outside feedback", () => {
+      const state = locked();
+      const { container } = renderScreen({ ...answering({ ride }), lastResult: state.lastResult });
+      expect(container.querySelector("[data-departing]")).toBeNull();
+    });
+  });
 });

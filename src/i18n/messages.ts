@@ -100,11 +100,13 @@ const en = {
     finalHand: "Finished with {held} tiles in {floor} sockets",
     rounds: "Rounds played",
     longestStreak: "Longest streak",
+    bestTsumo: "Best tsumo",
     restartHint: "Press R to play again",
   },
   share: {
     copied: "Result copied.",
     failed: "Could not share or copy the result.",
+    riichiHeading: "ozterisk Riichi — Points: {points}",
   },
   answerSlot: {
     filled: "Answer slot {position}: {digit}",
@@ -210,11 +212,13 @@ const ko = {
     finalHand: "{floor}칸 중 타일 {held}개로 완주",
     rounds: "진행한 라운드",
     longestStreak: "최장 연속 정답",
+    bestTsumo: "최고 쯔모",
     restartHint: "R 키를 눌러 다시 하기",
   },
   share: {
     copied: "결과를 복사했습니다.",
     failed: "결과를 공유하거나 복사하지 못했습니다.",
+    riichiHeading: "ozterisk 리치 — 포인트: {points}",
   },
   answerSlot: {
     filled: "정답 칸 {position}: {digit}",

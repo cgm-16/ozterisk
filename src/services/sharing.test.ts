@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { CLASSIC_FLOOR, CLASSIC_SEAL_EVERY, CLASSIC_START_CAPACITY } from "../game/balance";
-import { makeEquation, makeGameOverState } from "../test/fixtures";
+import { makeEquation, makeGameOverState, makeRiichiState } from "../test/fixtures";
 import { copyResult, formatShareText, getShareStats, shareResult } from "./sharing";
 import type { ShareDependencies, ShareStats } from "./sharing";
 
@@ -28,6 +28,36 @@ describe("getShareStats", () => {
     const endlessWin: ShareStats = { mode: "endless", won: true, score: 0, totalRounds: 0, longestStreak: 0 };
     expect(endlessWin.mode).toBe("endless");
   });
+
+  it("reports a Riichi game over with its points and best tsumo, never as Endless", () => {
+    const state = makeRiichiState(makeGameOverState(makeEquation(3, 3), { totalRounds: 18 }), {
+      points: 14,
+      bestTsumo: 7,
+    });
+    expect(getShareStats(state)).toEqual({
+      mode: "riichi",
+      won: false,
+      points: 14,
+      bestTsumo: 7,
+      score: 7,
+      totalRounds: 18,
+      longestStreak: 4,
+    });
+  });
+
+  it("does not let a Riichi run be typed as won", () => {
+    // @ts-expect-error — only Classic can win (§1.8).
+    const riichiWin: ShareStats = {
+      mode: "riichi",
+      won: true,
+      points: 0,
+      bestTsumo: 0,
+      score: 0,
+      totalRounds: 0,
+      longestStreak: 0,
+    };
+    expect(riichiWin.mode).toBe("riichi");
+  });
 });
 
 describe("formatShareText", () => {
@@ -41,6 +71,19 @@ describe("formatShareText", () => {
   ] as const)("formats a Classic run in %s, won %s, exactly", (language, won, expected) => {
     const text = formatShareText(
       { mode: "classic", won, score: 7, totalRounds: 28, longestStreak: 4 },
+      language,
+      "https://example.test/",
+    );
+    expect(text).toBe(expected);
+  });
+
+  // Spec §7: Riichi leads with points, then the rounds and the best tsumo.
+  it.each([
+    ["en", "ozterisk Riichi — Points: 14\nRounds: 18\nBest tsumo: 7\n\nCan you beat it?\nhttps://example.test/"],
+    ["ko", "ozterisk 리치 — 포인트: 14\n라운드: 18\n최고 쯔모: 7\n\n이 기록을 넘을 수 있나요?\nhttps://example.test/"],
+  ] as const)("formats a Riichi run in %s exactly", (language, expected) => {
+    const text = formatShareText(
+      { mode: "riichi", won: false, points: 14, bestTsumo: 7, score: 20, totalRounds: 18, longestStreak: 4 },
       language,
       "https://example.test/",
     );

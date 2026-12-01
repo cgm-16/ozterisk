@@ -709,4 +709,53 @@ describe("Riichi", () => {
     expect(screen.getByText(`Bust: the pot of ${getRiichiPot(1)} and your stick are lost.`)).toBeInTheDocument();
     expect(hudField("Points")).toBe(beforeBust);
   });
+
+  // The scripted run: the stake earned and declared, one answer ridden and
+  // banked, then 9 × 9 missed with two tiles a round until the rack runs out.
+  // Its figures come from the dials and the loop, never from literals.
+  const RIDDEN_ANSWERS = 1;
+  const MISSES: ReadonlyArray<[number, number]> = [[9, 8], [7, 6], [5, 4], [3, 2], [1, 0]];
+  const PLAYED_ROUNDS = RIICHI_STAKE + RIDDEN_ANSWERS + MISSES.length;
+  const BEST_TSUMO = getRiichiPot(RIDDEN_ANSWERS);
+  // The points earned for the stake are the stake paid; each ridden answer adds
+  // its plain point, and Tsumo returns the pot with the stake.
+  const FINAL_POINTS = RIDDEN_ANSWERS + BEST_TSUMO + RIICHI_STAKE;
+
+  async function playRiichiToGameOver(user: ReturnType<typeof userEvent.setup>) {
+    await earnStakeAndDeclareInOverflow(user);
+    await answerRiichiPair(user);
+    await user.click(screen.getByRole("button", { name: `Tsumo · bank ${BEST_TSUMO + RIICHI_STAKE}` }));
+    for (const digits of MISSES) {
+      await user.click(screen.getByRole("button", { name: "Next Round" }));
+      await user.keyboard(digits.join(""));
+      await user.click(screen.getByRole("button", { name: "Submit" }));
+    }
+    await user.click(screen.getByRole("button", { name: "Next Round" }));
+  }
+
+  const missSamples = () => [
+    ...equationSamples(9, 9),
+    ...MISSES.flatMap(() => equationSamples(9, 9)),
+  ];
+
+  it("ends a Riichi run on Points and Best tsumo, and Copy writes the Riichi share text", async () => {
+    const user = userEvent.setup();
+    const { shareDependencies } = renderApp(
+      [...earnStakeAndDeclareSamples(), ...RIICHI_REWARDS, ...missSamples()],
+      { initialLanguage: "en" },
+    );
+    await playRiichiToGameOver(user);
+
+    expect(screen.getByRole("heading", { name: "Game Over" })).toBeInTheDocument();
+    expect(hudField("Points")).toBe(String(FINAL_POINTS));
+    expect(hudField("Rounds played")).toBe(String(PLAYED_ROUNDS));
+    expect(hudField("Best tsumo")).toBe(String(BEST_TSUMO));
+    expect(screen.queryByText("Score")).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Copy Result" }));
+    await waitFor(() => expect(shareDependencies.writeClipboard).toHaveBeenCalledTimes(1));
+    expect(shareDependencies.writeClipboard).toHaveBeenCalledWith(
+      `ozterisk Riichi — Points: ${FINAL_POINTS}\nRounds: ${PLAYED_ROUNDS}\nBest tsumo: ${BEST_TSUMO}\n\nCan you beat it?\nhttps://example.test/`,
+    );
+  });
 });

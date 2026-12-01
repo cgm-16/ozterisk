@@ -84,18 +84,41 @@ export function GameOverScreen({
         {t(stats.won ? "gameOver.winTitle" : "gameOver.title")}
       </h1>
       <dl className={styles.stats}>
-        <div className={styles.entry}>
-          <dt>{t("gameOver.rounds")}</dt>
-          <dd className={styles.primary}>{stats.totalRounds}</dd>
-        </div>
-        <div className={styles.entry}>
-          <dt>{t("hud.score")}</dt>
-          <dd>{stats.score}</dd>
-        </div>
-        <div className={styles.entry}>
-          <dt>{t("gameOver.longestStreak")}</dt>
-          <dd>{stats.longestStreak}</dd>
-        </div>
+        {stats.mode === "riichi" ? (
+          <>
+            <div className={styles.entry}>
+              <dt>{t("hud.points")}</dt>
+              <dd className={styles.primary}>{stats.points}</dd>
+            </div>
+            <div className={styles.entry}>
+              <dt>{t("gameOver.rounds")}</dt>
+              <dd>{stats.totalRounds}</dd>
+            </div>
+            <div className={styles.entry}>
+              <dt>{t("gameOver.longestStreak")}</dt>
+              <dd>{stats.longestStreak}</dd>
+            </div>
+            <div className={styles.entry}>
+              <dt>{t("gameOver.bestTsumo")}</dt>
+              <dd>{stats.bestTsumo}</dd>
+            </div>
+          </>
+        ) : (
+          <>
+            <div className={styles.entry}>
+              <dt>{t("gameOver.rounds")}</dt>
+              <dd className={styles.primary}>{stats.totalRounds}</dd>
+            </div>
+            <div className={styles.entry}>
+              <dt>{t("hud.score")}</dt>
+              <dd>{stats.score}</dd>
+            </div>
+            <div className={styles.entry}>
+              <dt>{t("gameOver.longestStreak")}</dt>
+              <dd>{stats.longestStreak}</dd>
+            </div>
+          </>
+        )}
       </dl>
       <div className={styles.actions}>
         <ActionButton onClick={onPlayAgain}>{t("action.playAgain")}</ActionButton>

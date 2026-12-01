@@ -422,6 +422,12 @@ const FACE_BOARD_NOTE =
 
 const GAME_OVER_STATE = makeGameOverState(makeEquation(7, 8));
 
+// A best tsumo of a three-answer ride.
+const GAME_OVER_RIICHI_STATE = makeRiichiState(makeGameOverState(makeEquation(7, 8)), {
+  points: 14,
+  bestTsumo: getRiichiPot(3),
+});
+
 const RESOLVING_SHARE_DEPENDENCIES: ShareDependencies = {
   writeClipboard: async () => {},
 };
@@ -597,6 +603,11 @@ export const GALLERY_STATES: Record<GamePhase | "interaction", GalleryEntry[]> =
       id: "game-over-classic-win",
       label: "Game over — Classic, run complete",
       render: () => renderGameOverScreen(GAME_OVER_CLASSIC_WIN_STATE, RESOLVING_SHARE_DEPENDENCIES),
+    },
+    {
+      id: "riichi-game-over",
+      label: "Riichi — game over",
+      render: () => renderGameOverScreen(GAME_OVER_RIICHI_STATE, RESOLVING_SHARE_DEPENDENCIES),
     },
     {
       id: "game-over-copy-succeeded",

@@ -168,6 +168,25 @@ describe("TileInventory", () => {
     scroll.mockRestore();
   });
 
+  it("scrolls the rack into view once each time reveal turns true", () => {
+    const scroll = vi.spyOn(Element.prototype, "scrollIntoView");
+    const { container, rerender } = renderInventory({ tiles: railedRack(), mode: "readOnly", reveal: false });
+    expect(scroll).not.toHaveBeenCalled();
+
+    rerender({ reveal: true });
+    expect(scroll).toHaveBeenCalledTimes(1);
+    expect(scroll).toHaveBeenCalledWith({ block: "nearest", behavior: "instant" });
+    expect(scroll.mock.contexts[0]).toBe(container.querySelector(`.${rackStyles.rack}`));
+
+    rerender({ reveal: true, tiles: railedRack().slice(1) });
+    expect(scroll).toHaveBeenCalledTimes(1);
+
+    rerender({ reveal: false });
+    rerender({ reveal: true });
+    expect(scroll).toHaveBeenCalledTimes(2);
+    scroll.mockRestore();
+  });
+
   it("does not mark a tile as pending discard outside discard mode", () => {
     renderInventory({
       mode: "select",

@@ -39,6 +39,22 @@ describe("GameHud", () => {
     expect(screen.queryByText("Capacity")).not.toBeInTheDocument();
   });
 
+  it("puts Riichi's points in Score's place, with Round's emphasis", () => {
+    renderHud({ score: 9, points: 14 });
+    const terms = screen.getAllByRole("term").map((term) => term.textContent);
+    expect(terms).toEqual(["Round", "Points", "Streak"]);
+    const points = screen.getByText("Points").nextElementSibling;
+    expect(points).toHaveTextContent("14");
+    expect(points).toHaveClass(styles.primary);
+    expect(screen.getByText("Round").nextElementSibling).not.toHaveClass(styles.primary);
+  });
+
+  it("shows Points at zero, the start of every Riichi run", () => {
+    renderHud({ points: 0 });
+    expect(screen.getByText("Points").nextElementSibling).toHaveTextContent("0");
+    expect(screen.queryByText("Score")).not.toBeInTheDocument();
+  });
+
   it("labels round, score and streak with their values", () => {
     renderHud({ score: 12, currentStreak: 3, round: 4 });
     expect(screen.getByText("Round").nextElementSibling).toHaveTextContent("4");

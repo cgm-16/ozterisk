@@ -4,10 +4,12 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { I18nProvider } from "../i18n/I18nContext";
 import { LANGUAGE_STORAGE_KEY } from "../i18n/storage";
-import { FACE_RATE_END } from "../game/balance";
+import { FACE_RATE_END, RIICHI_STAKE } from "../game/balance";
+import { getRiichiPot } from "../game/selectors";
 import type { Language } from "../game/types";
 import type { ShareDependencies } from "../services/sharing";
 import { sequenceRandom, sequentialIds } from "../test/fixtures";
+import rackStyles from "../components/TileInventory/TileInventory.module.css";
 import { App, type AppDependencies } from "./App";
 
 // Mirrors the 45-entry unordered-pair pool generateEquation samples from
@@ -538,5 +540,142 @@ describe("App", () => {
 
     finishDeparture(); // the discard settles and the round advances on its own
     expect(calls).toBe(8); // NEXT_ROUND: one more equation draw (gate + pair + order)
+  });
+});
+
+// Riichi deals Endless's full hand of one of each digit, so every correct
+// answer outside a ride overflows. Each round here is 2 × 3: the 6 is spent,
+// a 6 and a 9 come back, and the 9 perches on the rail. Outside a ride the
+// discard takes the seated 9, so the hand is 0–9 again; in a ride the lock
+// drops the perched 9 itself.
+const RIICHI_PAIR: [number, number] = [2, 3];
+const RIICHI_REWARDS = [rewardSample(6), rewardSample(9)];
+
+// The draws for earnStakeAndDeclareInOverflow: the opening equation, then for
+// each of the RIICHI_STAKE correct answers its rewards and the next equation,
+// the last of which is the draw after the declaring discard.
+function earnStakeAndDeclareSamples(): number[] {
+  const values = [...equationSamples(...RIICHI_PAIR)];
+  for (let answer = 0; answer < RIICHI_STAKE; answer++) {
+    values.push(...RIICHI_REWARDS, ...equationSamples(...RIICHI_PAIR));
+  }
+  return values;
+}
+
+async function answerRiichiPair(user: ReturnType<typeof userEvent.setup>) {
+  await user.keyboard("6");
+  await user.click(screen.getByRole("button", { name: "Submit" }));
+}
+
+// Starts a Riichi run and answers until Points reaches RIICHI_STAKE, declaring
+// in the last overflow before its discard. Returns with a ride declared and
+// the next equation on screen.
+async function earnStakeAndDeclareInOverflow(
+  user: ReturnType<typeof userEvent.setup>,
+  declare = () => user.click(screen.getByRole("button", { name: `Riichi · stake ${RIICHI_STAKE}` })),
+) {
+  await user.click(screen.getByRole("button", { name: /^Riichi/ }));
+  await user.click(screen.getByRole("button", { name: "Start Run" }));
+  for (let answer = 1; answer <= RIICHI_STAKE; answer++) {
+    await answerRiichiPair(user);
+    if (answer === RIICHI_STAKE) await declare();
+    await user.keyboard("9");
+    finishDeparture();
+  }
+}
+
+describe("Riichi", () => {
+  it("starts a Riichi run at Points 0", async () => {
+    const user = userEvent.setup();
+    renderApp([...equationSamples(...RIICHI_PAIR)], { initialLanguage: "en" });
+    await user.click(screen.getByRole("button", { name: /^Riichi/ }));
+    await user.click(screen.getByRole("button", { name: "Start Run" }));
+    expect(hudField("Points")).toBe("0");
+    expect(screen.queryByText("Score")).not.toBeInTheDocument();
+  });
+
+  it("offers Riichi in the overflow that earns the stake, and advances on its own after the discard", async () => {
+    const user = userEvent.setup();
+    renderApp(earnStakeAndDeclareSamples(), { initialLanguage: "en" });
+    await earnStakeAndDeclareInOverflow(user);
+    expect(hudField("Points")).toBe("0");
+    expect(hudField("Round")).toBe(String(RIICHI_STAKE + 1));
+    expect(screen.getByRole("button", { name: "Submit" })).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: /^Riichi: pot 0,/ })).toBeInTheDocument();
+  });
+
+  // Focus lands on the rack rather than a tile: Enter or Space on a focused
+  // tile would mark it, and one mark completes the discard unchosen.
+  it("keeps the pressed Riichi's place in the overflow and hands focus to the rack, where Enter and Space mark nothing", async () => {
+    const user = userEvent.setup();
+    renderApp(earnStakeAndDeclareSamples(), { initialLanguage: "en" });
+    const riichi = `Riichi · stake ${RIICHI_STAKE}`;
+    await earnStakeAndDeclareInOverflow(user, async () => {
+      await user.click(screen.getByRole("button", { name: riichi }));
+      expect(screen.queryByRole("button", { name: riichi })).not.toBeInTheDocument();
+      expect(screen.getByText(riichi).closest("button")).not.toBeVisible();
+      expect(document.activeElement).toBe(document.querySelector(`.${rackStyles.rack}`));
+
+      await user.keyboard("{Enter}");
+      await user.keyboard(" ");
+      expect(screen.getByText("Choose a tile to discard.")).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /Marked for discard$/ })).not.toBeInTheDocument();
+      expect(document.querySelector("[data-departing]")).toBeNull();
+    });
+    expect(hudField("Points")).toBe("0");
+  });
+
+  // Two answers in the ride, each locked rather than overflowing: its rewards,
+  // then the equation Next Round draws, then the second answer's rewards.
+  const rideSamples = () => [
+    ...earnStakeAndDeclareSamples(),
+    ...RIICHI_REWARDS,
+    ...equationSamples(...RIICHI_PAIR),
+    ...RIICHI_REWARDS,
+  ];
+  const tsumoLabel = `Tsumo · bank ${getRiichiPot(2) + RIICHI_STAKE}`;
+
+  async function rideTwoAnswers(user: ReturnType<typeof userEvent.setup>) {
+    await earnStakeAndDeclareInOverflow(user);
+    await answerRiichiPair(user);
+    await user.click(screen.getByRole("button", { name: "Next Round" }));
+    await answerRiichiPair(user);
+  }
+
+  it("rides two answers and banks the pot with the stake back", async () => {
+    const user = userEvent.setup();
+    renderApp(rideSamples(), { initialLanguage: "en" });
+    await rideTwoAnswers(user);
+    expect(hudField("Points")).toBe("2");
+    await user.click(screen.getByRole("button", { name: tsumoLabel }));
+    expect(hudField("Points")).toBe(String(2 + getRiichiPot(2) + RIICHI_STAKE));
+    // Tsumo keeps its place, hidden, and focus moves on to Next Round.
+    expect(screen.queryByRole("button", { name: tsumoLabel })).not.toBeInTheDocument();
+    expect(screen.getByText(tsumoLabel).closest("button")).not.toBeVisible();
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Next Round" }));
+  });
+
+  // Review focus 2: a doubled key press must not declare or bank twice.
+  it("declares once on D pressed twice", async () => {
+    const user = userEvent.setup();
+    renderApp(earnStakeAndDeclareSamples(), { initialLanguage: "en" });
+    let before = Number.NaN;
+    await earnStakeAndDeclareInOverflow(user, async () => {
+      before = Number(hudField("Points"));
+      await user.keyboard("dd");
+    });
+    expect(Number(hudField("Points"))).toBe(before - RIICHI_STAKE);
+  });
+
+  it("banks once on T pressed twice, and a D after it changes nothing", async () => {
+    const user = userEvent.setup();
+    renderApp(rideSamples(), { initialLanguage: "en" });
+    await rideTwoAnswers(user);
+    await user.keyboard("tt");
+    const banked = String(2 + getRiichiPot(2) + RIICHI_STAKE);
+    expect(hudField("Points")).toBe(banked);
+    await user.keyboard("d");
+    expect(hudField("Points")).toBe(banked);
+    expect(screen.queryByRole("img", { name: /^Riichi: pot/ })).not.toBeInTheDocument();
   });
 });

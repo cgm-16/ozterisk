@@ -8,9 +8,11 @@ export interface GameHudProps {
   round: number;
   /** Classic's live capacity. Endless omits it: its CapacityMeter says it. */
   capacity?: number;
+  /** Riichi's headline. When given, it replaces Score and takes Round's primary emphasis. */
+  points?: number;
 }
 
-export function GameHud({ score, currentStreak, round, capacity }: GameHudProps) {
+export function GameHud({ score, currentStreak, round, capacity, points }: GameHudProps) {
   const { t } = useI18n();
 
   // 10e needs a number that is no longer in state: the count that falls is the
@@ -30,11 +32,11 @@ export function GameHud({ score, currentStreak, round, capacity }: GameHudProps)
     <dl className={styles.hud}>
       <div className={styles.entry}>
         <dt>{t("hud.round")}</dt>
-        <dd className={styles.primary}>{round}</dd>
+        <dd className={points === undefined ? styles.primary : undefined}>{round}</dd>
       </div>
       <div className={styles.entry}>
-        <dt>{t("hud.score")}</dt>
-        <dd>{score}</dd>
+        <dt>{t(points === undefined ? "hud.score" : "hud.points")}</dt>
+        <dd className={points === undefined ? undefined : styles.primary}>{points ?? score}</dd>
       </div>
       <div className={styles.entry}>
         <dt>{t("hud.streak")}</dt>

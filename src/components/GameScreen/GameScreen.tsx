@@ -1,10 +1,14 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+import { RIICHI_STAKE } from "../../game/balance";
 import { sortTiles } from "../../game/factories";
 import type { GameAction, GameState } from "../../game/types";
 import {
+  canCallTsumo,
+  canDeclareRiichi,
   getAnswerLength,
   getCapacity,
   getOverflowCount,
+  isEndlessRules,
   isSubmissionReady,
 } from "../../game/selectors";
 import { useGameKeyboard } from "../../hooks/useGameKeyboard";
@@ -16,8 +20,14 @@ import { EquationBoard } from "../EquationBoard/EquationBoard";
 import { FeedbackPanel } from "../FeedbackPanel/FeedbackPanel";
 import { GameHud } from "../GameHud/GameHud";
 import { OverflowControls } from "../OverflowControls/OverflowControls";
+import { RiichiStrip } from "../RiichiStrip/RiichiStrip";
 import { TileInventory } from "../TileInventory/TileInventory";
 import styles from "./GameScreen.module.css";
+
+// A Riichi call once made keeps its place, so nothing below or beside it moves
+// before the next tap. Hidden, it leaves the accessibility tree and the tab
+// order and keeps its box.
+const SPENT_CALL: CSSProperties = { visibility: "hidden" };
 
 export interface GameScreenProps {
   state: GameState;
@@ -51,6 +61,28 @@ export function GameScreen({ state, dispatch, onSubmit, onNextRound }: GameScree
     if (readyToAdvance) onNextRoundRef.current();
   }, [readyToAdvance]);
 
+  // Which call was just made, read off the state it left: a ride with no
+  // answers yet was declared in this overflow or feedback (the feedback a
+  // discard opens shows no controls), and a bank that is not the limit's was
+  // Tsumo.
+  const declared = state.riichi?.ride?.answers === 0;
+  const tsumoCalled = state.lastResult?.banked?.byLimit === false;
+  // A focused call that hides would leave focus on nothing the player can see;
+  // it moves on, in the commit that hides the call. After a feedback call that
+  // is Next Round. After the overflow's Riichi it is the rack, never a tile:
+  // Enter or Space on a focused tile would mark it, and one mark completes the
+  // discard unchosen. Neither move scrolls: the press is not to move the page.
+  const screenRef = useRef<HTMLElement>(null);
+  const rackRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const focused = document.activeElement;
+    const screen = screenRef.current;
+    if (!(focused instanceof HTMLElement) || !screen?.contains(focused)) return;
+    if (getComputedStyle(focused).visibility !== "hidden") return;
+    const next = state.phase === "overflow" ? rackRef.current : screen.querySelector<HTMLElement>(`.${styles.actions} button`);
+    next?.focus({ preventScroll: true });
+  }, [declared, tsumoCalled, state.phase]);
+
   // Reducer invariant (§2.5): equation === null only in `title`. GameScreen
   // never renders `title` (TitleScreen owns it), so this only guards the type.
   if (state.equation === null) return null;
@@ -60,9 +92,20 @@ export function GameScreen({ state, dispatch, onSubmit, onNextRound }: GameScree
     lastResult === null
       ? []
       : state.inventory.filter((tile) => lastResult.rewardTileIds.includes(tile.id));
+  const declarable = canDeclareRiichi(state);
+  const bankable = canCallTsumo(state);
+  const riichiCall = (declarable || declared) && (
+    <ActionButton
+      variant="secondary"
+      style={declarable ? undefined : SPENT_CALL}
+      onClick={() => dispatch({ type: "DECLARE_RIICHI" })}
+    >
+      {t("action.riichi", { stake: RIICHI_STAKE })}
+    </ActionButton>
+  );
 
   return (
-    <main className={styles.screen}>
+    <main ref={screenRef} className={styles.screen}>
       <GameHud
         score={state.score}
         currentStreak={state.currentStreak}
@@ -70,14 +113,16 @@ export function GameScreen({ state, dispatch, onSubmit, onNextRound }: GameScree
         // Classic states its live capacity as a number; its rack's plugs show
         // the descent, and twenty pips would be a second account of it (§1.10).
         capacity={state.mode === "classic" ? getCapacity(state.mode, state.totalRounds) : undefined}
+        points={state.riichi?.points}
       />
       {/* Capacity is what you hold, and a tile in an answer slot is still
           yours — you can return it. Reading state.inventory alone would drop
           by one per selection and disagree with the rack beside it, which
           keeps a socket for every tile in the same union. */}
-      {state.mode === "endless" && (
+      {isEndlessRules(state.mode) && (
         <CapacityMeter held={state.inventory.length + state.selectedTiles.length} />
       )}
+      {state.riichi && <RiichiStrip ride={state.riichi.ride} />}
       <EquationBoard equation={state.equation} />
 
       {state.phase === "answering" && (
@@ -124,16 +169,38 @@ export function GameScreen({ state, dispatch, onSubmit, onNextRound }: GameScree
       )}
 
       {/* After a discard the round advances on its own once the rack has
-          settled (§1.7), so there is nothing to press. */}
+          settled (§1.7), so there is nothing to press. Riichi's call sits
+          beside Next Round in one row and keeps its slot once made, so Next
+          Round neither remounts nor moves. */}
       {state.phase === "feedback" && !lastResult?.discarded && (
-        <ActionButton onClick={onNextRound}>{t("action.next")}</ActionButton>
+        state.riichi ? (
+          <div className={styles.actions}>
+            <ActionButton onClick={onNextRound}>{t("action.next")}</ActionButton>
+            {riichiCall}
+            {(bankable || tsumoCalled) && (
+              <ActionButton
+                variant="secondary"
+                style={bankable ? undefined : SPENT_CALL}
+                onClick={() => dispatch({ type: "CALL_TSUMO" })}
+              >
+                {t("action.tsumo", {
+                  amount: (state.riichi.ride?.pot ?? lastResult?.banked?.pot ?? 0) + RIICHI_STAKE,
+                })}
+              </ActionButton>
+            )}
+          </div>
+        ) : (
+          <ActionButton onClick={onNextRound}>{t("action.next")}</ActionButton>
+        )
       )}
 
       {state.phase === "overflow" && (
         <OverflowControls requiredCount={getOverflowCount(state)} />
       )}
+      {state.phase === "overflow" && riichiCall}
 
       <TileInventory
+        ref={state.riichi ? rackRef : undefined}
         // Only answering re-sorts, to keep lifted tiles in their sockets; every
         // other phase draws the reducer's order, which perches the newest
         // arrivals past capacity (§1.5 step 7).
@@ -151,6 +218,9 @@ export function GameScreen({ state, dispatch, onSubmit, onNextRound }: GameScree
         drawnCapacity={getCapacity(state.mode, state.round - 1)}
         mode={state.phase === "answering" ? "select" : state.phase === "overflow" ? "discard" : "readOnly"}
         pendingDiscards={state.pendingDiscards}
+        // A call is a reading of the rack, which sits mostly below the fold in
+        // feedback on a phone; the controls above it come along.
+        reveal={state.phase === "feedback" && (declarable || bankable)}
         onSettled={() => {
           if (advancesAlone) setRackSettled(state.totalRounds);
         }}

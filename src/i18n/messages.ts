@@ -19,6 +19,8 @@ const en = {
     endlessHint: "Ten sockets, no end",
     classic: "Classic",
     classicHint: "Twenty closing to five",
+    riichi: "Riichi",
+    riichiHint: "Stake points, ride the pot",
   },
   language: {
     groupLabel: "Language",
@@ -39,8 +41,10 @@ const en = {
       "Round shows which equation is currently on screen, score counts correct answers, and streak counts consecutive correct answers. Rounds played counts every equation you have submitted, correct or incorrect. The run ends once you hold fewer tiles than the next answer requires.",
     classic:
       "Classic starts with twenty sockets and closes one every second submission, correct or not. Keep enough tiles to reach five sockets and the run is complete.",
+    riichi:
+      "Riichi plays like Endless, scored in points: every correct answer scores 1. Between rounds you may declare riichi: you stake {stake} of your points, and your rack locks, so an overflow drops the newest tile for you. While you ride, the first correct answer adds {stake} to the pot and each one after adds twice the last, and the fifth banks it. Tsumo banks the pot and returns your stake. A wrong answer loses both.",
     keyboard:
-      "Press a digit key to select a matching tile or, during a discard, to mark it and complete the discard, Backspace to return the most recently selected tile, Escape to clear your selection, Enter to submit or continue, and R to play again once the run ends.",
+      "Press a digit key to select a matching tile or, during a discard, to mark it and complete the discard, Backspace to return the most recently selected tile, Escape to clear your selection, Enter to submit or continue, and R to play again once the run ends. In Riichi, D declares and T calls tsumo.",
   },
   action: {
     start: "Start Run",
@@ -50,9 +54,12 @@ const en = {
     playAgain: "Play Again",
     share: "Share",
     copy: "Copy Result",
+    riichi: "Riichi · stake {stake}",
+    tsumo: "Tsumo · bank {amount}",
   },
   hud: {
     score: "Score",
+    points: "Points",
     streak: "Streak",
     round: "Round",
     capacity: "Capacity",
@@ -60,6 +67,12 @@ const en = {
     // localised template rather than an interpolated "of", which rendered the
     // Korean name as "용량 10 of 10".
     capacityStatus: "{label} {held} of {total}",
+  },
+  riichi: {
+    // The strip is a role="img"; this is its accessible name while riding.
+    strip: "Riichi: pot {pot}, the next answer adds {next}, banks itself at {limit}",
+    idle: "Riichi: not declared",
+    pot: "pot {pot} · next +{next}",
   },
   result: {
     correct: "Correct",
@@ -120,6 +133,8 @@ const ko = {
     endlessHint: "열 칸, 끝없이",
     classic: "클래식",
     classicHint: "스물에서 다섯까지",
+    riichi: "리치",
+    riichiHint: "포인트 걸고 판돈 키우기",
   },
   language: {
     groupLabel: "언어",
@@ -137,8 +152,10 @@ const ko = {
       "라운드는 현재 화면에 표시된 문제의 번호이며, 점수는 정답 횟수를, 연속 정답은 이어지는 정답 횟수를 나타냅니다. 진행한 라운드는 정답과 오답을 포함해 지금까지 제출한 문제 수를 나타냅니다. 다음 정답에 필요한 타일보다 보유한 타일이 적어지면 게임이 종료됩니다.",
     classic:
       "클래식은 스무 칸으로 시작해 정답 여부와 관계없이 두 번 제출할 때마다 한 칸씩 닫힙니다. 다섯 칸에 도달할 때까지 타일을 지키면 완주합니다.",
+    riichi:
+      "리치는 엔드리스와 같지만 포인트로 셉니다. 정답마다 1포인트입니다. 라운드 사이에 리치를 선언할 수 있습니다. {stake}포인트를 걸면 타일판이 잠겨, 넘친 타일은 가장 새 타일이 자동으로 버려집니다. 리치 중 첫 정답은 판돈에 {stake}을 더하고, 이후 정답은 직전의 두 배를 더하며, 다섯 번째 정답에서 판돈을 받습니다. 쯔모를 누르면 판돈과 건 포인트를 받고, 오답이면 둘 다 잃습니다.",
     keyboard:
-      "숫자 키를 누르면 일치하는 타일을 선택하거나, 버리기 중에는 타일을 표시해 바로 버리기를 완료하며, Backspace 키로 가장 최근에 선택한 타일을 되돌리고, Escape 키로 선택을 지우며, Enter 키로 제출하거나 다음으로 진행하고, 게임이 끝나면 R 키로 다시 시작합니다.",
+      "숫자 키를 누르면 일치하는 타일을 선택하거나, 버리기 중에는 타일을 표시해 바로 버리기를 완료하며, Backspace 키로 가장 최근에 선택한 타일을 되돌리고, Escape 키로 선택을 지우며, Enter 키로 제출하거나 다음으로 진행하고, 게임이 끝나면 R 키로 다시 시작합니다. 리치에서는 D로 선언하고 T로 쯔모합니다.",
   },
   action: {
     start: "게임 시작",
@@ -148,13 +165,21 @@ const ko = {
     playAgain: "다시 하기",
     share: "공유",
     copy: "결과 복사",
+    riichi: "리치 · {stake}포인트 걸기",
+    tsumo: "쯔모 · {amount} 받기",
   },
   hud: {
     score: "점수",
+    points: "포인트",
     streak: "연속 정답",
     round: "라운드",
     capacity: "용량",
     capacityStatus: "{label} {total} 중 {held}",
+  },
+  riichi: {
+    strip: "리치: 판돈 {pot}, 다음 정답 +{next}, {limit}에서 자동 정산",
+    idle: "리치: 선언 전",
+    pot: "판돈 {pot} · 다음 +{next}",
   },
   result: {
     correct: "정답",

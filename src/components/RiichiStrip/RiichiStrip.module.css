@@ -1,0 +1,76 @@
+/* The schedule above, the pot line below. Its height is the same riding or
+   not by construction: the stick is always in the row, and the pot line is
+   one label high whether or not it has words in it, so a declaration only
+   changes what the strip paints. */
+.strip {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.schedule {
+  --stick-w: 24px;
+
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+/* The stick's twin on the far side, empty, so the gains sit centred under the
+   meter whether the stick is showing or not. */
+.schedule::after {
+  content: "";
+  width: calc(var(--stick-w) + var(--space-1));
+}
+
+/* The stake, laid at the head of the schedule while the ride lasts. */
+.stick {
+  width: var(--stick-w);
+  height: 6px;
+  margin-right: var(--space-1);
+  border-radius: var(--radius-pill);
+  background: var(--text-primary);
+  opacity: 0;
+  transition: opacity var(--dur-state) var(--ease-standard);
+}
+
+.riding .stick {
+  opacity: 1;
+}
+
+/* Dashed, as everywhere in this system, for something that belongs here and
+   has not arrived yet. Dim until a ride makes the schedule live. */
+.gain {
+  min-width: 36px;
+  padding: var(--space-1) 0;
+  border: 1px dashed var(--text-disabled);
+  border-radius: var(--radius-sm);
+  font: var(--weight-medium) var(--size-label) / var(--leading-tight) var(--font-mono);
+  color: var(--text-disabled);
+  transition:
+    color var(--dur-state) var(--ease-standard),
+    border-color var(--dur-state) var(--ease-standard),
+    background-color var(--dur-state) var(--ease-standard);
+}
+
+.riding .gain {
+  border-color: var(--text-meta);
+  color: var(--text-meta);
+}
+
+/* Gold is reward: a lit gain is in the pot. */
+.riding .lit {
+  border-style: solid;
+  border-color: var(--state-reward);
+  background-color: var(--state-reward);
+  color: var(--text-on-tile);
+}
+
+.pot {
+  height: var(--size-label);
+  font: var(--weight-medium) var(--size-label) / var(--leading-tight) var(--font-mono);
+  letter-spacing: var(--track-label);
+  text-transform: uppercase;
+  color: var(--text-body);
+}

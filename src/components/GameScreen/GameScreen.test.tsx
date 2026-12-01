@@ -2,6 +2,8 @@ import { StrictMode } from "react";
 import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import { RIICHI_STAKE } from "../../game/balance";
+import { getRiichiPot } from "../../game/selectors";
 import type { GameState } from "../../game/types";
 import { I18nProvider } from "../../i18n/I18nContext";
 import {
@@ -12,9 +14,11 @@ import {
   makeNbrTile,
   makeOverflowInventory,
   makeOverflowState,
+  makeRiichiState,
   makeTile,
 } from "../../test/fixtures";
 import slotStyles from "../AnswerSlots/AnswerSlots.module.css";
+import rackStyles from "../TileInventory/TileInventory.module.css";
 import { GameScreen, type GameScreenProps } from "./GameScreen";
 
 // A 12-tile inventory (excess 2), where a first mark is only a mark.
@@ -27,13 +31,22 @@ function renderScreen(state: GameState) {
   const dispatch = vi.fn();
   const onSubmit = vi.fn();
   const onNextRound = vi.fn();
-  const props: GameScreenProps = { state, dispatch, onSubmit, onNextRound };
-  render(
-    <I18nProvider initialLanguage="en">
-      <GameScreen {...props} />
-    </I18nProvider>,
-  );
-  return { dispatch, onSubmit, onNextRound };
+  const screenFor = (next: GameState) => {
+    const props: GameScreenProps = { state: next, dispatch, onSubmit, onNextRound };
+    return (
+      <I18nProvider initialLanguage="en">
+        <GameScreen {...props} />
+      </I18nProvider>
+    );
+  };
+  const view = render(screenFor(state));
+  return {
+    dispatch,
+    onSubmit,
+    onNextRound,
+    container: view.container,
+    rerender: (next: GameState) => view.rerender(screenFor(next)),
+  };
 }
 
 describe("GameScreen interactions", () => {
@@ -824,3 +837,254 @@ describe("GameScreen with Classic's stepped rack", () => {
   });
 });
 
+
+describe("GameScreen in Riichi", () => {
+  const equation = makeEquation(3, 3);
+  const ride = { answers: 2, pot: getRiichiPot(2) };
+  const riichiLabel = `Riichi · stake ${RIICHI_STAKE}`;
+  const tsumoLabel = `Tsumo · bank ${getRiichiPot(2) + RIICHI_STAKE}`;
+  const answering = (riichi: Parameters<typeof makeRiichiState>[1] = {}) =>
+    makeRiichiState(makeAnsweringState(equation), riichi);
+  const feedback = (riichi: Parameters<typeof makeRiichiState>[1] = {}) =>
+    makeRiichiState(makeFeedbackState(equation), riichi);
+  const overflow = (riichi: Parameters<typeof makeRiichiState>[1] = {}) =>
+    makeRiichiState(makeOverflowState(equation), riichi);
+  // The feedback a discard leaves, here after declaring in the overflow.
+  const afterDiscard = (riichi: Parameters<typeof makeRiichiState>[1] = {}) => {
+    const state = feedback(riichi);
+    return { ...state, inventory: makeOverflowInventory(10), lastResult: { ...state.lastResult!, discarded: true } };
+  };
+  const follows = (first: Node, second: Node) =>
+    (first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+  const strip = () => screen.getByRole("img", { name: /^Riichi:/ });
+  // Every call on the screen, hidden or not. A hidden element has no accessible
+  // name, so the calls are told apart by their text.
+  const anyCall = () =>
+    screen.queryAllByRole("button", { hidden: true }).filter((button) => /^(Riichi|Tsumo) ·/.test(button.textContent ?? ""));
+
+  it.each([
+    ["answering", answering()],
+    ["feedback", feedback({ points: RIICHI_STAKE })],
+    ["overflow", overflow({ points: RIICHI_STAKE })],
+  ])("draws the strip between the capacity meter and the equation in %s", (_, state) => {
+    renderScreen(state);
+    const meter = screen.getByRole("img", { name: /^Capacity/ });
+    expect(follows(meter, strip())).toBe(true);
+    expect(follows(strip(), screen.getByText("3 × 3 ="))).toBe(true);
+  });
+
+  it("draws no strip in Endless", () => {
+    renderScreen(makeAnsweringState(equation));
+    expect(screen.queryByRole("img", { name: /^Riichi/ })).not.toBeInTheDocument();
+  });
+
+  it("offers Riichi after Next Round when it can be declared, and declares on a press", async () => {
+    const { dispatch } = renderScreen(feedback({ points: RIICHI_STAKE }));
+    const next = screen.getByRole("button", { name: "Next Round" });
+    const riichi = screen.getByRole("button", { name: riichiLabel });
+    expect(follows(next, riichi)).toBe(true);
+    await userEvent.click(riichi);
+    expect(dispatch).toHaveBeenCalledWith({ type: "DECLARE_RIICHI" });
+  });
+
+  it("offers Tsumo for the pot and the stake back, and banks on a press", async () => {
+    const { dispatch } = renderScreen(feedback({ ride }));
+    const tsumo = screen.getByRole("button", { name: tsumoLabel });
+    expect(follows(screen.getByRole("button", { name: "Next Round" }), tsumo)).toBe(true);
+    await userEvent.click(tsumo);
+    expect(dispatch).toHaveBeenCalledWith({ type: "CALL_TSUMO" });
+  });
+
+  it("offers no call when neither can be pressed, and keeps Next Round", () => {
+    renderScreen(feedback({ points: RIICHI_STAKE - 1 }));
+    expect(anyCall()).toHaveLength(0);
+    expect(screen.getByRole("button", { name: "Next Round" })).toBeInTheDocument();
+  });
+
+  it("offers Riichi in the overflow, after the instruction", async () => {
+    const { dispatch } = renderScreen(overflow({ points: RIICHI_STAKE }));
+    const riichi = screen.getByRole("button", { name: riichiLabel });
+    expect(follows(screen.getByText("Choose a tile to discard."), riichi)).toBe(true);
+    await userEvent.click(riichi);
+    expect(dispatch).toHaveBeenCalledWith({ type: "DECLARE_RIICHI" });
+  });
+
+  // Review focus 1, the screen half: a declaration in the overflow leaves a
+  // feedback with nothing to press, which advances on its own as Endless's does.
+  it("offers nothing after a discard and still advances once the rack settles", () => {
+    const declared = { points: 0, ride: { answers: 0, pot: 0 } };
+    const before = overflow(declared);
+    const { container, onNextRound, rerender } = renderScreen(before);
+    const gone = before.inventory[10]!;
+    rerender({ ...afterDiscard(declared), inventory: before.inventory.filter((tile) => tile !== gone) });
+
+    expect(screen.queryByRole("button", { name: "Next Round" })).not.toBeInTheDocument();
+    expect(anyCall()).toHaveLength(0);
+    const departing = container.querySelector(`[data-departing="${gone.id}"]`)!;
+    fireEvent.animationEnd(departing);
+    fireEvent(departing, new Event("webkitAnimationEnd", { bubbles: true }));
+    expect(onNextRound).toHaveBeenCalledTimes(1);
+  });
+
+  // Review focus 4: the page jumps once, when feedback opens with a call on
+  // offer, and not again when the call is made.
+  describe("the feedback scroll", () => {
+    const scrollsFrom = (from: GameState, to: GameState) => {
+      const scroll = vi.spyOn(Element.prototype, "scrollIntoView");
+      const view = renderScreen(from);
+      view.rerender(to);
+      return { scroll, ...view };
+    };
+
+    it("brings the rack into view once when feedback opens offering a call", () => {
+      const { scroll, container, rerender } = scrollsFrom(
+        answering({ points: RIICHI_STAKE }),
+        feedback({ points: RIICHI_STAKE }),
+      );
+      expect(scroll).toHaveBeenCalledTimes(1);
+      expect(scroll).toHaveBeenCalledWith({ block: "nearest", behavior: "instant" });
+      expect(scroll.mock.contexts[0]).toBe(container.querySelector(`.${rackStyles.rack}`));
+
+      rerender(feedback({ points: 0, ride: { answers: 0, pot: 0 } }));
+      expect(scroll).toHaveBeenCalledTimes(1);
+      scroll.mockRestore();
+    });
+
+    it.each([
+      ["no call is offered", answering(), feedback()],
+      ["the mode is Endless", makeAnsweringState(equation), makeFeedbackState(equation)],
+      ["the feedback follows a discard", answering({ points: RIICHI_STAKE }), afterDiscard({ points: RIICHI_STAKE })],
+    ])("does not scroll when %s", (_, from, to) => {
+      const { scroll } = scrollsFrom(from, to);
+      expect(scroll).not.toHaveBeenCalled();
+      scroll.mockRestore();
+    });
+  });
+
+  // Ori's ruling on T92: a call once made keeps its place, hidden, so nothing
+  // below or beside it moves before the next tap. Hidden means out of the
+  // accessibility tree and the tab order, and still laid out.
+  describe("a call once made", () => {
+    const declared = { points: 0, ride: { answers: 0, pot: 0 } };
+    const banked = (byLimit: boolean) => {
+      const state = feedback({ points: 5 });
+      const pot = getRiichiPot(byLimit ? 5 : 2);
+      return { ...state, lastResult: { ...state.lastResult!, kind: "correct" as const, banked: { pot, byLimit } } };
+    };
+    const theRack = (container: HTMLElement) => container.querySelector(`.${rackStyles.rack}`);
+    const nextRound = () => screen.getByRole("button", { name: "Next Round" });
+
+    it.each([
+      ["the overflow, after Riichi", overflow(declared), riichiLabel],
+      ["feedback, after Riichi", feedback(declared), riichiLabel],
+      ["feedback, after Tsumo", banked(false), tsumoLabel],
+    ])("keeps its place in %s, hidden and out of reach", async (_, state, name) => {
+      renderScreen(state);
+      expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
+      expect(anyCall()).toHaveLength(1);
+      const spent = screen.getByText(name).closest("button");
+      expect(spent).not.toBeNull();
+      expect(spent).not.toBeVisible();
+
+      const user = userEvent.setup();
+      const reached = new Set<Element | null>();
+      for (let step = 0; step < 24; step++) {
+        await user.tab();
+        reached.add(document.activeElement);
+      }
+      expect([...reached].some((el) => el instanceof HTMLButtonElement), "the tab walk reached a control").toBe(true);
+      expect(reached.has(spent)).toBe(false);
+    });
+
+    it("leaves the row as it was when no call was offered", () => {
+      renderScreen(banked(true));
+      expect(anyCall()).toHaveLength(0);
+      expect(nextRound()).toBeInTheDocument();
+    });
+
+    it.each([
+      // The rack, not a tile: Enter or Space on a focused tile would mark it,
+      // and one mark completes Endless's discard.
+      ["the overflow's Riichi", overflow({ points: RIICHI_STAKE }), overflow(declared), riichiLabel, theRack],
+      ["feedback's Riichi", feedback({ points: RIICHI_STAKE }), feedback(declared), riichiLabel, nextRound],
+      ["Tsumo", feedback({ ride }), banked(false), tsumoLabel, nextRound],
+    ])("moves focus from %s to the next thing to press", (_, offered, made, name, target) => {
+      const { container, rerender } = renderScreen(offered);
+      screen.getByRole("button", { name }).focus();
+      const focus = vi.spyOn(HTMLElement.prototype, "focus");
+      rerender(made);
+      expect(document.activeElement).toBe(target(container));
+      // The move must not scroll the page the press was not to move.
+      expect(focus).toHaveBeenCalledWith({ preventScroll: true });
+      focus.mockRestore();
+    });
+
+    it("marks nothing on Enter or Space once focus has moved from the overflow's Riichi", async () => {
+      const user = userEvent.setup();
+      const { dispatch, rerender } = renderScreen(overflow({ points: RIICHI_STAKE }));
+      screen.getByRole("button", { name: riichiLabel }).focus();
+      rerender(overflow(declared));
+      await user.keyboard("{Enter}");
+      await user.keyboard(" ");
+      expect(dispatch).not.toHaveBeenCalled();
+    });
+
+    it("leaves focus where it was when it was not on the call", () => {
+      const { rerender } = renderScreen(overflow({ points: RIICHI_STAKE }));
+      const tile = screen.getAllByRole("button", { name: /^Digit/ }).at(-1)!;
+      tile.focus();
+      rerender(overflow(declared));
+      expect(document.activeElement).toBe(tile);
+    });
+  });
+
+  describe("D and T", () => {
+    const declareKeys = [{ key: "d" }, { key: "D" }, { key: "ㅇ", code: "KeyD" }];
+    const tsumoKeys = [{ key: "t" }, { key: "T" }, { key: "ㅅ", code: "KeyT" }];
+
+    it.each(declareKeys)("declares on %o where Riichi can be declared", (keys) => {
+      const { dispatch } = renderScreen(feedback({ points: RIICHI_STAKE }));
+      fireEvent.keyDown(window, keys);
+      expect(dispatch).toHaveBeenCalledWith({ type: "DECLARE_RIICHI" });
+    });
+
+    it.each(declareKeys)("does nothing on %o where Riichi cannot be declared", (keys) => {
+      const { dispatch } = renderScreen(feedback());
+      fireEvent.keyDown(window, keys);
+      expect(dispatch).not.toHaveBeenCalled();
+    });
+
+    it.each(tsumoKeys)("calls Tsumo on %o where it can be called", (keys) => {
+      const { dispatch } = renderScreen(feedback({ ride }));
+      fireEvent.keyDown(window, keys);
+      expect(dispatch).toHaveBeenCalledWith({ type: "CALL_TSUMO" });
+    });
+
+    it("does nothing on T where Tsumo cannot be called", () => {
+      const { dispatch } = renderScreen(feedback({ ride: { answers: 0, pot: 0 } }));
+      fireEvent.keyDown(window, { key: "t" });
+      expect(dispatch).not.toHaveBeenCalled();
+    });
+
+    it("declares on D in the overflow", () => {
+      const { dispatch } = renderScreen(overflow({ points: RIICHI_STAKE }));
+      fireEvent.keyDown(window, { key: "d" });
+      expect(dispatch).toHaveBeenCalledWith({ type: "DECLARE_RIICHI" });
+    });
+
+    it("ignores a held key's repeats", () => {
+      const declaring = renderScreen(feedback({ points: RIICHI_STAKE }));
+      fireEvent.keyDown(window, { key: "d", repeat: true });
+      expect(declaring.dispatch).not.toHaveBeenCalled();
+      declaring.rerender(feedback({ ride }));
+      fireEvent.keyDown(window, { key: "t", repeat: true });
+      expect(declaring.dispatch).not.toHaveBeenCalled();
+    });
+
+    it("still moves to the next round on Enter", async () => {
+      const { onNextRound } = renderScreen(feedback({ points: RIICHI_STAKE }));
+      await userEvent.keyboard("{Enter}");
+      expect(onNextRound).toHaveBeenCalledTimes(1);
+    });
+  });
+});

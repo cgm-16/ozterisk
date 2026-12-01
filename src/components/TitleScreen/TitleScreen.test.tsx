@@ -1,7 +1,9 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import { RIICHI_STAKE } from "../../game/balance";
 import { I18nProvider } from "../../i18n/I18nContext";
+import { messages } from "../../i18n/messages";
 import { TitleScreen } from "./TitleScreen";
 import styles from "./TitleScreen.module.css";
 
@@ -29,6 +31,39 @@ describe("TitleScreen", () => {
     expect(screen.getByRole("button", { name: /^Classic/ })).toHaveAttribute("aria-pressed", "true");
     await userEvent.click(screen.getByRole("button", { name: "Start Run" }));
     expect(onStart).toHaveBeenCalledWith("classic");
+  });
+
+  it("offers Riichi third, and starts a Riichi run", async () => {
+    const onStart = vi.fn();
+    render(
+      <I18nProvider initialLanguage="en">
+        <TitleScreen onStart={onStart} />
+      </I18nProvider>,
+    );
+    const modes = within(screen.getByRole("group", { name: "Mode" })).getAllByRole("button");
+    expect(modes.map((mode) => mode.querySelector("span")?.textContent)).toEqual([
+      "Endless",
+      "Classic",
+      "Riichi",
+    ]);
+    await userEvent.click(screen.getByRole("button", { name: /^Riichi/ }));
+    await userEvent.click(screen.getByRole("button", { name: "Start Run" }));
+    expect(onStart).toHaveBeenCalledWith("riichi");
+  });
+
+  it("explains Riichi after Classic, with the stake filled from its dial", async () => {
+    render(
+      <I18nProvider initialLanguage="en">
+        <TitleScreen onStart={vi.fn()} />
+      </I18nProvider>,
+    );
+    await userEvent.click(screen.getByText("More"));
+
+    const topics = within(screen.getByText("More").closest("details")!).getAllByRole("listitem");
+    const classic = topics.findIndex((topic) => topic.textContent?.startsWith("Classic starts"));
+    const riichi = topics[classic + 1]!;
+    expect(riichi.textContent).toBe(messages.en.howToPlay.riichi.replaceAll("{stake}", String(RIICHI_STAKE)));
+    expect(riichi.textContent).not.toContain("{stake}");
   });
 
   it("starts only from the explicit action", async () => {

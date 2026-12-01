@@ -171,12 +171,14 @@ Copy key: a new section, `playtest.copyLog`, exact text in spec §7.1.
   - Rerun the replay on it. Expected: `mismatches 0`.
 
 - [ ] **7. The scoring script,** `sims/score-playtest.ts`, run through the
-  runner with one log file per tester as arguments (the file name is the
-  tester). It refuses, naming the line, a file that holds the same line
-  twice: that is a copy appended instead of replacing the last one. A file
-  joined after a reload restarts at run 1, but its lines differ, so it
-  passes. The script reads records in file order and never sorts by run or
-  round. It computes q for each record's rack with `coverage.ts`, and
+  runner with one log file per page session as arguments. The tester is the
+  file name up to its first dot, so `alice.jsonl` and `alice.2.jsonl` (the
+  copies after a reload) are one tester, read in argument order. It refuses,
+  naming the line, a file that holds the same line twice: that is a copy
+  appended instead of replacing the last one. The script reads records in
+  file order and never sorts by run or round. "After the second bust"
+  includes the second bust's own record, whose choice was made in that
+  bust's feedback. It computes q for each record's rack with `coverage.ts`, and
   prints:
   - pooled over every tester, mean q at `declare` and at `pass`, their
     difference, and `criterion 1 (rack-blind): DROP` when it is under 0.05,

@@ -42,7 +42,7 @@ the spec must describe Riichi before the PR can merge.
 
 ## Steps
 
-- [ ] **1. Strip the log.** Delete `src/app/playtestLog.ts`, its test,
+- [ ] **1. Strip the log.** Delete `src/app/playtestLog.ts`, its test, `src/app/usePlaytestLog.test.ts`,
   `src/app/usePlaytestLog.ts`, the App wiring, the `playtestLog` prop and
   button on `GameOverScreen` with their tests, and the `playtest` copy
   section. Keep `docs/research/game-modes/06-riichi/sims/score-playtest.ts`

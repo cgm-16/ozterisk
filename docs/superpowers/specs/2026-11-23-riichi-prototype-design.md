@@ -344,10 +344,14 @@ carries none of it.
   a tester who starts the next run before the observer copies loses nothing.
   Nothing about q appears on screen. Nothing is stored or sent.
 - **Scoring it.** `docs/research/game-modes/06-riichi/sims/score-playtest.ts`
-  reads the pasted logs, one file per tester, computes q from each rack with
-  the sim's coverage code, and prints §6.1's numbers. It refuses a file that
-  holds the same line twice, which is what appending a copy instead of
-  replacing the last one produces. It is checked against a synthetic log with
+  reads the pasted logs, one file per page session, computes q from each rack
+  with the sim's coverage code, and prints §6.1's numbers. A tester is the
+  file name up to its first dot, so `alice.jsonl` and `alice.2.jsonl` are one
+  tester, read in the order given. It refuses a file that holds the same line
+  twice, which is what appending a copy instead of replacing the last one
+  produces; one page session never repeats a line, since each carries its own
+  run and round. A choice is the one made in that round's feedback, so a call
+  in the feedback of the second bust counts as after it. It is checked against a synthetic log with
   known answers before the first tester.
 - **Removal.** The final task deletes the hook, the button, its copy keys and
   their tests. A green full suite afterwards shows nothing else depended on
@@ -367,8 +371,9 @@ Fixed before the first tester, so the result cannot move the bar.
 - **Runs.** Three Riichi runs each. At each game over the observer presses
   **Copy playtest log** and saves it as the tester's file, replacing the
   previous copy. A page reload clears the log and loses the run in progress;
-  the copies after it go in a second file, joined after the first before
-  scoring.
+  the copies after it go in a second file for the same tester,
+  `<tester>.2.jsonl`, never joined to the first: runs restart at 1 and the
+  opening hand is fixed, so a joined file can repeat a line legitimately.
 - **The fourth run.** After the third game over the observer says the three
   runs are done, suggests nothing, and waits a minute. A run started in that
   minute is a fourth run unprompted.

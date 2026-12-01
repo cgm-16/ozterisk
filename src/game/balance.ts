@@ -95,3 +95,21 @@ export const CLASSIC_SEAL_EVERY = 2;
  */
 export const FACE_RATE_START = 0.05;
 export const FACE_RATE_END = 0.2;
+
+/**
+ * Riichi's stake: the stick a declaration costs, and the size of the bet.
+ * Economy: each answer in a ride adds stake x 2^(k-1), so pot + stake equals
+ * the next answer's gain at every stake, and riding breaks even at q = 0.50 at
+ * every ride length. Stake 3 triples every pot and makes the call rarer.
+ * Range: integer >= 1; 1 and 3 are the values the break-even guard covers.
+ */
+export const RIICHI_STAKE = 1;
+
+/**
+ * Answers before a Riichi ride banks itself.
+ * Economy: the top pot is (2^limit - 1) x stake, 31 at stake 1. At 4 the
+ * limit makes a quarter to over a third of the banks; 6 widens the swing;
+ * none of 4-6 is a lottery, and an uncapped pot fails the bar (spec §3.1).
+ * Range: integer >= 1; 5 ships.
+ */
+export const RIICHI_RIDE_LIMIT = 5;

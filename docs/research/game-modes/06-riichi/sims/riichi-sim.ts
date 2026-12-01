@@ -107,7 +107,7 @@ type Stats = {
   maxBank: number; // largest single banked pot
   bankK: number[]; // banks by answers in the ride (k), last bin is 12+
 };
-function playRun(seed: number, skill: number, R: Rules, pol: Policy, opts: { tileBet?: boolean; zeroRewards?: boolean } = {}): Stats {
+function playRun(seed: number, skill: number, R: Rules, pol: Policy, opts: { tileBet?: boolean; zeroRewards?: boolean; trace?: (line: object) => void } = {}): Stats {
   const game = mulberry32(seed);
   const slip = mulberry32(seed ^ 0x9e3779b9);
   const coin = mulberry32(seed ^ 0x85ebca6b);
@@ -117,6 +117,8 @@ function playRun(seed: number, skill: number, R: Rules, pol: Policy, opts: { til
   let s: GameState = gameReducer(createTitleState(), {
     type: "START_RUN", mode: "endless", equation: generateKindEquation(game, inv0), inventory: inv0,
   });
+  const eqOf = (e: { left: number; right: number; product: number }) => ({ left: e.left, right: e.right, product: e.product });
+  opts.trace?.({ t: "start", inventory: s.inventory.map((t) => ({ id: t.id, digit: digitOf(t) })), equation: eqOf(s.equation!) });
   const st: Stats = {
     points: 0, score: 0, rounds: 0, buildable: 0, draws: 0, riichiRounds: 0, declares: 0, banks: 0,
     busts: 0, banked: 0, eligible: 0, declineds: 0, declLate: 0,
@@ -126,6 +128,7 @@ function playRun(seed: number, skill: number, R: Rules, pol: Policy, opts: { til
   let riichi = false, k = 0, pot = 0, qDecl = 0;
   for (let guard = 0; guard < 5000 && s.phase === "answering"; guard++) {
     const eq = s.equation!;
+    const round = s.round;
     const len = getAnswerLength(eq);
     const buildable = canConstruct(s.inventory, eq.product);
     st.draws++;
@@ -150,16 +153,20 @@ function playRun(seed: number, skill: number, R: Rules, pol: Policy, opts: { til
     }
     for (const t of pick) s = gameReducer(s, { type: "SELECT_TILE", tileId: t.id });
     const isRight = answerMatches(pick, eq.product);
+    const rewardTiles = isRight ? generateRewardTiles(getRewardCount(len), game, ids, "endless", s.totalRounds) : [];
     s = isRight
-      ? gameReducer(s, { type: "SUBMIT_CORRECT", rewardTiles: generateRewardTiles(getRewardCount(len), game, ids, "endless", s.totalRounds) })
+      ? gameReducer(s, { type: "SUBMIT_CORRECT", rewardTiles })
       : gameReducer(s, { type: "SUBMIT_INCORRECT" });
     if (opts.zeroRewards && isRight) {
       const got = new Set(s.lastResult!.rewardTileIds);
       s = { ...s, phase: "feedback", inventory: s.inventory.filter((t) => !got.has(t.id)) };
     }
+    let discardId: string | null = null;
+    let decision = "none";
     if (s.phase === "overflow") {
       // Riichi lock: the newest arrival (the rail tile) goes. Otherwise the bot chooses.
       const victim = riichi && R.lock && !opts.tileBet ? s.inventory[s.inventory.length - 1] : leastValuable(s.inventory, new Set());
+      discardId = victim.id;
       s = gameReducer(s, { type: "TOGGLE_DISCARD", tileId: victim.id });
     }
     // tile-currency variant: a declared bet pays +1 tile on correct, costs 1 tile on a miss
@@ -185,19 +192,24 @@ function playRun(seed: number, skill: number, R: Rules, pol: Policy, opts: { til
     const c = counts(s.inventory);
     const x: Ctx = { q: qOf(c), distinct: distinct(c), tiles: s.inventory.length, k, pot, round: s.round };
     if (riichi) {
-      if (pol.bank(x) || k >= (R.limit ?? Infinity)) { st.points += pot + R.stake; st.banks++; st.banked += pot; st.maxBank = Math.max(st.maxBank, pot); st.bankK[Math.min(k, 12)]++; st.episodes.push([qDecl, pot]); riichi = false; k = 0; pot = 0; }
+      if (pol.bank(x) || k >= (R.limit ?? Infinity)) { decision = k >= (R.limit ?? Infinity) ? "limit" : "bank"; st.points += pot + R.stake; st.banks++; st.banked += pot; st.maxBank = Math.max(st.maxBank, pot); st.bankK[Math.min(k, 12)]++; st.episodes.push([qDecl, pot]); riichi = false; k = 0; pot = 0; }
     } else if ((opts.tileBet || st.points >= R.stake) && x.tiles >= 2) {
       st.eligible++;
       st.byDistinct[x.distinct][0]++;
       st.qHist[Math.floor(x.q * 20 + 1e-9)]++;
       if (pol.declare(x, coin)) {
         if (!opts.tileBet) st.points -= R.stake;
-        riichi = true; k = 0; pot = 0; qDecl = x.q; st.declares++;
+        riichi = true; k = 0; pot = 0; qDecl = x.q; st.declares++; decision = "declare";
         st.byDistinct[x.distinct][1]++;
         if (s.round > 10) st.declLate++;
       } else st.declineds++;
     }
     s = gameReducer(s, { type: "NEXT_ROUND", equation: generateKindEquation(game, s.inventory) });
+    opts.trace?.({
+      t: "round", round, picked: pick.map((t) => t.id), right: isRight,
+      rewards: rewardTiles.map((t) => ({ id: t.id, digit: digitOf(t) })), discard: discardId, decision,
+      next: eqOf(s.equation!), points: st.points,
+    });
   }
   if (riichi && pot > 0 && !opts.zeroRewards) throw new Error("pot stranded at game over"); // §5 rule edge: must never happen
   st.rounds = s.totalRounds;
@@ -418,5 +430,15 @@ if (EXP === "tritail") {
     const big = T.map((s) => s.maxBank).filter((m) => m > 0);
     const decided = T.filter((s) => s.points > 0 && s.maxBank >= s.points / 2).length / T.length;
     console.log(`triangular · lock true · skill ${skill} · THRESH q≥0.55 myopic×1 · seeds 50000+ (${RUNS} runs): points ${f(sum(T, "points") / T.length, 2)} · mean banked pot ${f(sum(T, "banked") / Math.max(1, sum(T, "banks")), 1)} · runs with a tsumo ${f(big.length / T.length, 3)} · largest tsumo per run: p50 ${pct(big, 0.5)} · p90 ${pct(big, 0.9)} · p99 ${pct(big, 0.99)} · max ${Math.max(...big)} · runs where one tsumo is ≥ half the points: ${f(decided, 3)}`);
+  }
+}
+
+if (EXP === "trace") {
+  // trace <runs> <seed>: one policy, printed as JSON lines for replay-trace.ts to replay on the shipped reducer.
+  const R: Rules = { stake: 1, cap: Infinity, lock: true, side: true, double: true, limit: 5 };
+  const pol = families(R).find((p) => p.name === "THRESH q≥0.5 myopic×1")!;
+  const seed0 = Number(process.argv[5] ?? 90000);
+  for (let i = 0; i < RUNS; i++) {
+    playRun(seed0 + i, 0.95, R, pol, { trace: (line) => console.log(JSON.stringify({ run: i, ...line })) });
   }
 }

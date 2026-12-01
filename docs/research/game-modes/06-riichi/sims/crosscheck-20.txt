@@ -1,0 +1,2 @@
+runs 20 · rounds 328 · mismatches 0
+limit banks 5 · tsumo 16 · busts 50 · lock drops 55

@@ -1,6 +1,6 @@
 export type Digit = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
 export type Language = "en" | "ko";
-export type GameMode = "endless" | "classic";
+export type GameMode = "endless" | "classic" | "riichi";
 export type GamePhase =
   | "title"
   | "answering"
@@ -32,6 +32,24 @@ export interface RoundResult {
   rewardTileIds: string[];
   /** Set when this round's overflow discard completed; the round then advances on its own (§1.7). */
   discarded?: boolean;
+  /** Set when this feedback banked a ride, by Tsumo or the ride limit. */
+  banked?: { pot: number; byLimit: boolean };
+  /** Set when this answer busted a ride: the pot it lost (0 if no answers yet). */
+  bust?: { pot: number };
+  /** The rail tile the Riichi lock dropped instead of opening an overflow. */
+  lockedDiscard?: Tile;
+}
+
+export interface RiichiRide {
+  /** Correct answers in this ride. */
+  answers: number;
+  pot: number;
+}
+
+export interface RiichiState {
+  points: number;
+  bestTsumo: number;
+  ride: RiichiRide | null;
 }
 
 export interface GameState {
@@ -47,6 +65,8 @@ export interface GameState {
   currentStreak: number;
   longestStreak: number;
   lastResult: RoundResult | null;
+  /** Set exactly when mode is "riichi". */
+  riichi?: RiichiState;
 }
 
 export type GameAction =
@@ -58,7 +78,9 @@ export type GameAction =
   | { type: "TOGGLE_DISCARD"; tileId: string }
   | { type: "NEXT_ROUND"; equation: Equation }
   | { type: "RESTART_RUN"; equation: Equation; inventory: Tile[] } // keeps state.mode
-  | { type: "CLEAR_SELECTION" };
+  | { type: "CLEAR_SELECTION" }
+  | { type: "DECLARE_RIICHI" }
+  | { type: "CALL_TSUMO" };
 
 export type RandomSource = () => number; // Contract: 0 <= value < 1
 export type TileIdFactory = () => string;

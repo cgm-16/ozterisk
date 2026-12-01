@@ -6,7 +6,10 @@ import {
   INVENTORY_CAPACITY,
   KIND_EQUATION_RATE,
   REWARD_BONUS,
+  RIICHI_RIDE_LIMIT,
+  RIICHI_STAKE,
 } from "./balance";
+import { getRiichiGain, getRiichiPot } from "./selectors";
 import {
   averageMissCost,
   buildableRateCliff,
@@ -91,3 +94,15 @@ describe("Classic economy invariant", () => {
   });
 });
 
+describe("Riichi break-even", () => {
+  it.each([1, 3])("keeps riding at break-even at stake %i", (stake) => {
+    for (let k = 1; k < RIICHI_RIDE_LIMIT; k++) {
+      expect(getRiichiPot(k, stake) + stake).toBe(getRiichiGain(k + 1, stake));
+    }
+  });
+
+  it("keeps the riichi dials well formed", () => {
+    expect(Number.isInteger(RIICHI_STAKE) && RIICHI_STAKE >= 1).toBe(true);
+    expect(Number.isInteger(RIICHI_RIDE_LIMIT) && RIICHI_RIDE_LIMIT >= 1).toBe(true);
+  });
+});

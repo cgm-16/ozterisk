@@ -7,6 +7,7 @@ import {
   FACE_RATE_START,
   INVENTORY_CAPACITY,
   REWARD_BONUS,
+  RIICHI_STAKE,
 } from "./balance";
 
 export function getAnswerLength(equation: Equation): 1 | 2 {
@@ -73,10 +74,49 @@ export function canConstruct(inventory: readonly Tile[], product: number): boole
   );
 }
 
+// Riichi plays on Endless's board; only Classic has its own rules.
+export function isEndlessRules(mode: GameMode): boolean {
+  return mode !== "classic";
+}
+
+// What the k-th answer of a ride adds: stake x 2^(k-1).
+export function getRiichiGain(answer: number, stake = RIICHI_STAKE): number {
+  return stake * 2 ** (answer - 1);
+}
+
+// A ride's pot after `answers` correct answers: stake x (2^answers - 1).
+export function getRiichiPot(answers: number, stake = RIICHI_STAKE): number {
+  return stake * (2 ** answers - 1);
+}
+
+// Declare between rounds (feedback, or the overflow whose discard opens one),
+// with the stake in hand, outside a ride, and not in a feedback that already
+// banked or already discarded.
+export function canDeclareRiichi(state: GameState): boolean {
+  const { riichi, lastResult } = state;
+  if (state.mode !== "riichi" || !riichi || riichi.ride !== null) return false;
+  if (riichi.points < RIICHI_STAKE || state.inventory.length < 2) return false;
+  if (state.phase === "overflow") return true;
+  return (
+    state.phase === "feedback" &&
+    lastResult !== null &&
+    lastResult.banked === undefined &&
+    !lastResult.discarded
+  );
+}
+
+export function canCallTsumo(state: GameState): boolean {
+  return (
+    state.mode === "riichi" &&
+    state.phase === "feedback" &&
+    (state.riichi?.ride?.answers ?? 0) >= 1
+  );
+}
+
 // Live capacity after `totalRounds` submissions. Classic seals one socket every
 // CLASSIC_SEAL_EVERY submissions, correct or not, down to the floor (§1.7a).
 export function getCapacity(mode: GameMode, totalRounds: number): number {
-  if (mode === "endless") return INVENTORY_CAPACITY;
+  if (isEndlessRules(mode)) return INVENTORY_CAPACITY;
   const sealed = Math.floor(totalRounds / CLASSIC_SEAL_EVERY);
   return Math.max(CLASSIC_FLOOR, CLASSIC_START_CAPACITY - sealed);
 }

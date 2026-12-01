@@ -2,14 +2,19 @@ import { describe, expect, it } from "vitest";
 import {
   answerMatches,
   canAttemptEquation,
+  canCallTsumo,
   canConstruct,
+  canDeclareRiichi,
   constructAnswer,
   getAnswerLength,
   getCapacity,
   getClassicFaceRate,
   getOverflowCount,
   getRewardCount,
+  getRiichiGain,
+  getRiichiPot,
   isClassicWin,
+  isEndlessRules,
   isSubmissionReady,
   tileDigits,
 } from "./selectors";
@@ -21,7 +26,9 @@ import {
   FACE_RATE_START,
   INVENTORY_CAPACITY,
   REWARD_BONUS,
+  RIICHI_STAKE,
 } from "./balance";
+import type { GameState } from "./types";
 import { createTitleState } from "./factories";
 import {
   makeAnsweringState,
@@ -29,6 +36,8 @@ import {
   makeFaceTile,
   makeFeedbackState,
   makeNbrTile,
+  makeOverflowState,
+  makeRiichiState,
   makeTile,
 } from "../test/fixtures";
 
@@ -313,5 +322,96 @@ describe("isClassicWin", () => {
     expect(
       isClassicWin({ ...gameOver, phase: "feedback", mode: "classic", totalRounds: atFloor }),
     ).toBe(false);
+  });
+});
+
+describe("Riichi selectors", () => {
+  const eq = makeEquation(3, 3);
+  const feedback = () => makeRiichiState(makeFeedbackState(eq), { points: RIICHI_STAKE });
+  const overflow = () => makeRiichiState(makeOverflowState(eq), { points: RIICHI_STAKE });
+  const withResult = (extra: object) => {
+    const state = feedback();
+    return { ...state, lastResult: { ...state.lastResult!, ...extra } };
+  };
+
+  it("plays on Endless's rules", () => {
+    expect(isEndlessRules("endless")).toBe(true);
+    expect(isEndlessRules("riichi")).toBe(true);
+    expect(isEndlessRules("classic")).toBe(false);
+  });
+
+  it.each([0, 1, 2, 50])("holds ten tiles after %i submissions", (rounds) => {
+    expect(getCapacity("riichi", rounds)).toBe(10);
+  });
+
+  it("doubles the gain with each answer of a ride", () => {
+    expect([1, 2, 3, 4, 5].map((k) => getRiichiGain(k, 1))).toEqual([1, 2, 4, 8, 16]);
+    expect([1, 2, 3, 4, 5].map((k) => getRiichiGain(k, 3))).toEqual([3, 6, 12, 24, 48]);
+    for (const k of [1, 2, 3, 4, 5]) expect(getRiichiGain(k)).toBe(RIICHI_STAKE * getRiichiGain(k, 1));
+  });
+
+  it("sums the gains into the pot", () => {
+    expect([0, 1, 2, 3, 4, 5].map((k) => getRiichiPot(k, 1))).toEqual([0, 1, 3, 7, 15, 31]);
+    expect([0, 1, 2, 3, 4, 5].map((k) => getRiichiPot(k, 3))).toEqual([0, 3, 9, 21, 45, 93]);
+    for (const k of [0, 1, 2, 3, 4, 5]) expect(getRiichiPot(k)).toBe(RIICHI_STAKE * getRiichiPot(k, 1));
+  });
+
+  describe("canDeclareRiichi", () => {
+    it("is true in feedback and in overflow with the stake in hand", () => {
+      expect(canDeclareRiichi(feedback())).toBe(true);
+      expect(canDeclareRiichi(overflow())).toBe(true);
+    });
+
+    it("is false in Endless", () => {
+      expect(canDeclareRiichi(makeFeedbackState(eq))).toBe(false);
+    });
+
+    it("is false without the stake", () => {
+      expect(canDeclareRiichi({ ...feedback(), riichi: { points: RIICHI_STAKE - 1, bestTsumo: 0, ride: null } })).toBe(false);
+    });
+
+    it("is false with a one-tile inventory", () => {
+      expect(canDeclareRiichi({ ...feedback(), inventory: [makeTile(1)] })).toBe(false);
+    });
+
+    it("is false while riding", () => {
+      const riding = { ...feedback(), riichi: { points: RIICHI_STAKE, bestTsumo: 0, ride: { answers: 0, pot: 0 } } };
+      expect(canDeclareRiichi(riding)).toBe(false);
+    });
+
+    it.each([false, true])("is false in a feedback that banked (byLimit %s)", (byLimit) => {
+      expect(canDeclareRiichi(withResult({ banked: { pot: getRiichiPot(2), byLimit } }))).toBe(false);
+    });
+
+    it("is false in a feedback whose discard is done", () => {
+      expect(canDeclareRiichi(withResult({ discarded: true }))).toBe(false);
+    });
+
+    it("is false while answering", () => {
+      expect(canDeclareRiichi({ ...feedback(), phase: "answering" })).toBe(false);
+    });
+
+    it("is false at game over", () => {
+      expect(canDeclareRiichi({ ...feedback(), phase: "gameOver" })).toBe(false);
+    });
+  });
+
+  describe("canCallTsumo", () => {
+    const riding = (answers: number): GameState => ({
+      ...feedback(),
+      riichi: { points: 0, bestTsumo: 0, ride: { answers, pot: getRiichiPot(answers) } },
+    });
+
+    it("is true in feedback with an answer in the ride", () => {
+      expect(canCallTsumo(riding(1))).toBe(true);
+    });
+
+    it("is false with no answers, no ride, outside feedback, or in Endless", () => {
+      expect(canCallTsumo(riding(0))).toBe(false);
+      expect(canCallTsumo(feedback())).toBe(false);
+      expect(canCallTsumo({ ...riding(1), phase: "overflow" })).toBe(false);
+      expect(canCallTsumo({ ...riding(1), phase: "answering" })).toBe(false);
+      expect(canCallTsumo({ ...riding(1), mode: "endless" })).toBe(false);
+    });
   });
 });

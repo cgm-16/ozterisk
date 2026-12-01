@@ -5,6 +5,7 @@ import type {
   FaceKind,
   GameState,
   RandomSource,
+  RiichiState,
   Tile,
   TileIdFactory,
 } from "../game/types";
@@ -106,4 +107,11 @@ export const makeGameOverState = (
   score: 7,
   longestStreak: 4,
   ...overrides,
+});
+
+// A Riichi state built over any base state; the ride is idle unless given.
+export const makeRiichiState = (base: GameState, riichi: Partial<RiichiState> = {}): GameState => ({
+  ...base,
+  mode: "riichi",
+  riichi: { points: 0, bestTsumo: 0, ride: null, ...riichi },
 });

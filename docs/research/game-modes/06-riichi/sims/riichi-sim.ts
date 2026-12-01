@@ -5,8 +5,9 @@ import { gameReducer } from "../../../../../src/game/gameReducer.ts";
 import { createInitialInventory, createTitleState } from "../../../../../src/game/factories.ts";
 import { generateKindEquation, generateRewardTiles } from "../../../../../src/game/generators.ts";
 import { answerMatches, canConstruct, getAnswerLength, getRewardCount } from "../../../../../src/game/selectors.ts";
-import { INVENTORY_CAPACITY, KIND_EQUATION_RATE } from "../../../../../src/game/balance.ts";
+import { INVENTORY_CAPACITY } from "../../../../../src/game/balance.ts";
 import type { Digit, GameState, Tile } from "../../../../../src/game/types.ts";
+import { PRODUCTS, COVER, WEIGHT, MISS_COST, CLIFF, digitOf, counts, maskOf, distinct, qOf, shouldBank } from "./coverage.ts";
 
 const EXP = process.argv[3] ?? "calib";
 const RUNS = Number(process.argv[4] ?? 2000);
@@ -20,29 +21,6 @@ function mulberry32(seed: number) {
   };
 }
 
-// ---- coverage by digit-presence mask (no product of 1-9 pairs repeats a digit)
-const PRODUCTS: number[] = [];
-for (let a = 1; a <= 9; a++) for (let b = a; b <= 9; b++) PRODUCTS.push(a * b);
-const PMASK = PRODUCTS.map((p) => [...String(p)].reduce((m, ch) => m | (1 << Number(ch)), 0));
-const COVER = new Int32Array(1024);
-for (let m = 0; m < 1024; m++) COVER[m] = PMASK.filter((pm) => (pm & m) === pm).length;
-const WEIGHT = Array.from({ length: 10 }, (_, d) => PMASK.filter((pm) => pm & (1 << d)).length);
-const MISS_COST = PRODUCTS.reduce((s, p) => s + String(p).length, 0) / PRODUCTS.length;
-const CLIFF = MISS_COST / (1 + MISS_COST);
-
-const digitOf = (t: Tile) => ("digit" in t ? t.digit : -1);
-function counts(tiles: readonly Tile[]) {
-  const c = new Array(10).fill(0);
-  for (const t of tiles) c[digitOf(t)]++;
-  return c;
-}
-const maskOf = (c: number[]) => c.reduce((m, n, d) => (n > 0 ? m | (1 << d) : m), 0);
-const distinct = (c: number[]) => c.filter((n) => n > 0).length;
-// P(next equation is buildable) under the shipped kind bias (generateKindEquation).
-function qOf(c: number[]) {
-  const cov = COVER[maskOf(c)];
-  return cov === 0 ? 0 : KIND_EQUATION_RATE + (1 - KIND_EQUATION_RATE) * (cov / 45);
-}
 // Coverage lost if one tile of digit d leaves; duplicates cost nothing.
 function loss(c: number[], d: number) {
   if (c[d] >= 2) return 0;
@@ -69,10 +47,13 @@ function leastValuable(tiles: readonly Tile[], exclude: Set<string>): Tile {
 // ---- policies
 type Ctx = { q: number; distinct: number; tiles: number; k: number; pot: number; round: number };
 type Policy = { name: string; declare: (x: Ctx, r: () => number) => boolean; bank: (x: Ctx) => boolean };
-type Rules = { stake: number; cap: number; lock: boolean; side: boolean };
-const gain = (k: number, cap: number) => Math.min(k, cap);
+// double: the k-th answer in riichi adds 2^(k-1) (pots 1, 3, 7, 15); otherwise it adds min(k, cap).
+// limit: a ride that reaches this many answers banks itself.
+// scale: multiplies every pot gain (the stake is set to match), so ×3 is stake 3, pots 3, 9, 21, 45, 93.
+type Rules = { stake: number; cap: number; lock: boolean; side: boolean; double?: boolean; limit?: number; scale?: number };
+const gain = (k: number, R: Rules) => (R.scale ?? 1) * (R.double ? 2 ** (k - 1) : Math.min(k, R.cap));
 const myopicBank = (m: number, R: Rules) => (x: Ctx) =>
-  (1 - x.q) * (x.pot + R.stake) > m * x.q * gain(x.k + 1, R.cap);
+  shouldBank(x.q, x.pot, R.stake, gain(x.k + 1, R), m);
 
 function families(R: Rules): Policy[] {
   const P: Policy[] = [{ name: "NEVER", declare: () => false, bank: () => true }];
@@ -101,8 +82,10 @@ type Stats = {
   byDistinct: number[][]; // [distinct] -> [eligible, declared]
   episodes: [number, number][]; // [q at declaration, net of the episode]
   qHist: number[]; // eligible feedbacks by q bin of 0.05
+  maxBank: number; // largest single banked pot
+  bankK: number[]; // banks by answers in the ride (k), last bin is 12+
 };
-function playRun(seed: number, skill: number, R: Rules, pol: Policy, opts: { tileBet?: boolean; zeroRewards?: boolean } = {}): Stats {
+function playRun(seed: number, skill: number, R: Rules, pol: Policy, opts: { tileBet?: boolean; zeroRewards?: boolean; trace?: (line: object) => void } = {}): Stats {
   const game = mulberry32(seed);
   const slip = mulberry32(seed ^ 0x9e3779b9);
   const coin = mulberry32(seed ^ 0x85ebca6b);
@@ -112,14 +95,18 @@ function playRun(seed: number, skill: number, R: Rules, pol: Policy, opts: { til
   let s: GameState = gameReducer(createTitleState(), {
     type: "START_RUN", mode: "endless", equation: generateKindEquation(game, inv0), inventory: inv0,
   });
+  const eqOf = (e: { left: number; right: number; product: number }) => ({ left: e.left, right: e.right, product: e.product });
+  opts.trace?.({ t: "start", inventory: s.inventory.map((t) => ({ id: t.id, digit: digitOf(t) })), equation: eqOf(s.equation!) });
   const st: Stats = {
     points: 0, score: 0, rounds: 0, buildable: 0, draws: 0, riichiRounds: 0, declares: 0, banks: 0,
     busts: 0, banked: 0, eligible: 0, declineds: 0, declLate: 0,
     byDistinct: Array.from({ length: 11 }, () => [0, 0]), episodes: [], qHist: new Array(21).fill(0),
+    maxBank: 0, bankK: new Array(13).fill(0),
   };
   let riichi = false, k = 0, pot = 0, qDecl = 0;
   for (let guard = 0; guard < 5000 && s.phase === "answering"; guard++) {
     const eq = s.equation!;
+    const round = s.round;
     const len = getAnswerLength(eq);
     const buildable = canConstruct(s.inventory, eq.product);
     st.draws++;
@@ -144,16 +131,20 @@ function playRun(seed: number, skill: number, R: Rules, pol: Policy, opts: { til
     }
     for (const t of pick) s = gameReducer(s, { type: "SELECT_TILE", tileId: t.id });
     const isRight = answerMatches(pick, eq.product);
+    const rewardTiles = isRight ? generateRewardTiles(getRewardCount(len), game, ids, "endless", s.totalRounds) : [];
     s = isRight
-      ? gameReducer(s, { type: "SUBMIT_CORRECT", rewardTiles: generateRewardTiles(getRewardCount(len), game, ids, "endless", s.totalRounds) })
+      ? gameReducer(s, { type: "SUBMIT_CORRECT", rewardTiles })
       : gameReducer(s, { type: "SUBMIT_INCORRECT" });
     if (opts.zeroRewards && isRight) {
       const got = new Set(s.lastResult!.rewardTileIds);
       s = { ...s, phase: "feedback", inventory: s.inventory.filter((t) => !got.has(t.id)) };
     }
+    let discardId: string | null = null;
+    let decision = "none";
     if (s.phase === "overflow") {
       // Riichi lock: the newest arrival (the rail tile) goes. Otherwise the bot chooses.
       const victim = riichi && R.lock && !opts.tileBet ? s.inventory[s.inventory.length - 1] : leastValuable(s.inventory, new Set());
+      discardId = victim.id;
       s = gameReducer(s, { type: "TOGGLE_DISCARD", tileId: victim.id });
     }
     // tile-currency variant: a declared bet pays +1 tile on correct, costs 1 tile on a miss
@@ -170,7 +161,7 @@ function playRun(seed: number, skill: number, R: Rules, pol: Policy, opts: { til
       riichi = false;
     } else if (isRight) {
       st.score++;
-      if (riichi) { k++; pot += gain(k, R.cap); }
+      if (riichi) { k++; pot += gain(k, R); }
       if (!riichi || R.side) st.points++; // side bet: the plain point always banks
     } else if (riichi) {
       st.busts++; st.episodes.push([qDecl, -R.stake]); riichi = false; k = 0; pot = 0;
@@ -179,19 +170,24 @@ function playRun(seed: number, skill: number, R: Rules, pol: Policy, opts: { til
     const c = counts(s.inventory);
     const x: Ctx = { q: qOf(c), distinct: distinct(c), tiles: s.inventory.length, k, pot, round: s.round };
     if (riichi) {
-      if (pol.bank(x)) { st.points += pot + R.stake; st.banks++; st.banked += pot; st.episodes.push([qDecl, pot]); riichi = false; k = 0; pot = 0; }
+      if (pol.bank(x) || k >= (R.limit ?? Infinity)) { decision = k >= (R.limit ?? Infinity) ? "limit" : "bank"; st.points += pot + R.stake; st.banks++; st.banked += pot; st.maxBank = Math.max(st.maxBank, pot); st.bankK[Math.min(k, 12)]++; st.episodes.push([qDecl, pot]); riichi = false; k = 0; pot = 0; }
     } else if ((opts.tileBet || st.points >= R.stake) && x.tiles >= 2) {
       st.eligible++;
       st.byDistinct[x.distinct][0]++;
       st.qHist[Math.floor(x.q * 20 + 1e-9)]++;
       if (pol.declare(x, coin)) {
         if (!opts.tileBet) st.points -= R.stake;
-        riichi = true; k = 0; pot = 0; qDecl = x.q; st.declares++;
+        riichi = true; k = 0; pot = 0; qDecl = x.q; st.declares++; decision = "declare";
         st.byDistinct[x.distinct][1]++;
         if (s.round > 10) st.declLate++;
       } else st.declineds++;
     }
     s = gameReducer(s, { type: "NEXT_ROUND", equation: generateKindEquation(game, s.inventory) });
+    opts.trace?.({
+      t: "round", round, picked: pick.map((t) => t.id), right: isRight,
+      rewards: rewardTiles.map((t) => ({ id: t.id, digit: digitOf(t) })), discard: discardId, decision,
+      next: eqOf(s.equation!), points: st.points,
+    });
   }
   if (riichi && pot > 0 && !opts.zeroRewards) throw new Error("pot stranded at game over"); // §5 rule edge: must never happen
   st.rounds = s.totalRounds;
@@ -356,5 +352,71 @@ if (EXP === "bank") {
       const df = meanCI(look.map((s, i) => s.points - a[i].points));
       console.log(`| ${p.name} | ${f(m, 2)} ± ${f(c, 2)} | ${p === pols[0] ? "—" : `${f(df[0], 2)} ± ${f(df[1], 2)}`} | ${f(sum(a, "banked") / Math.max(1, sum(a, "banks")), 1)} | ${f(sum(a, "busts") / Math.max(1, sum(a, "declares")), 2)} |`);
     }
+  }
+}
+
+if (EXP === "double" || EXP === "limit") {
+  // Doubling pot (1, 3, 7, 15, …), stake 1. Pick each family's best on seeds 1000+ (2000 runs),
+  // then confirm the picks on fresh seeds (SEED, default 50000+), so the best of many cannot flatter itself.
+  const SEED = Number(process.argv[5] ?? 50000);
+  const pct = (xs: number[], p: number) => [...xs].sort((a, b) => a - b)[Math.min(xs.length - 1, Math.floor(p * xs.length))];
+  const configs: [boolean, number | undefined][] = EXP === "double"
+    ? [[true, undefined], [false, undefined]]
+    : (process.argv[6] ? [[process.argv[6] === "lock", Number(process.argv[7])]] : [[true, 3], [true, 4], [true, 5], [true, 6], [false, 4], [false, 5]]);
+  for (const [lock, limit] of configs) for (const skill of [0.95, 0.85]) {
+    const scale = Number(process.argv[8] ?? 1);
+    const R: Rules = { stake: scale, cap: Infinity, lock, side: true, double: true, limit, scale };
+    const sel = families(R).map((p) => [p, evaluate(p, skill, R, 2000)] as const);
+    const mean = (a: Stats[]) => sum(a, "points") / a.length;
+    const bestOf = (pre: string) => sel.filter(([p]) => p.name.startsWith(pre)).sort((x, y) => mean(y[1]) - mean(x[1]))[0];
+    const [thresh, threshSel] = bestOf("THRESH");
+    const rate = sum(threshSel, "declares") / Math.max(1, sum(threshSel, "eligible"));
+    const named: Policy[] = [
+      sel[0][0], bestOf("ALWAYS")[0], thresh, bestOf("HUMAN")[0],
+      { name: `RANDOM p=${f(rate, 2)} (THRESH's bank rule)`, declare: (_x, r) => r() < rate, bank: thresh.bank },
+      { name: "THRESH's declare, ride to bust", declare: thresh.declare, bank: () => false },
+    ];
+    const res = named.map((p) => [p, evaluate(p, skill, R, RUNS, {}, SEED)] as const);
+    const never = res[0][1];
+    const T = res[2][1], A = res[1][1], X = res[4][1];
+    console.log(`\n### doubling pot · limit ${limit ?? "none"} · lock ${lock} · skill ${skill} · stake ${R.stake} · picked on seeds 1000+ (2000 runs), confirmed on seeds ${SEED}+ (${RUNS} paired runs)\n${HEAD}`);
+    for (const [p, a] of res) console.log(row(p.name, a, p === named[0] ? undefined : never));
+    const dA = meanCI(T.map((s, i) => s.points - A[i].points));
+    const dN = meanCI(T.map((s, i) => s.points - never[i].points));
+    const dX = meanCI(X.map((s, i) => s.points - T[i].points));
+    const dB = meanCI(T.map((s, i) => s.points - res[5][1][i].points));
+    const sd = (a: Stats[]) => Math.sqrt(a.reduce((t, s) => t + (s.points - mean(a)) ** 2, 0) / (a.length - 1));
+    const big = T.map((s) => s.maxBank).filter((m) => m > 0);
+    const decided = T.filter((s) => s.points > 0 && s.maxBank >= s.points / 2).length / T.length;
+    const kb = T.reduce((acc, s) => acc.map((v, i) => v + s.bankK[i]), new Array(13).fill(0));
+    const kt = kb.reduce((a, b) => a + b, 0);
+    const declined = sum(T, "declineds") / Math.max(1, sum(T, "eligible"));
+    const pass = dN[0] - dN[1] > 0 && dA[0] - dA[1] > 0 && declined >= 0.25;
+    console.log(`BARS ${pass ? "PASS" : "MISS"}: THRESH − NEVER = ${f(dN[0], 2)} ± ${f(dN[1], 2)} · THRESH − ALWAYS = ${f(dA[0], 2)} ± ${f(dA[1], 2)} · declined ${f(declined, 2)} (≥ 0.25) · RANDOM − THRESH = ${f(dX[0], 2)} ± ${f(dX[1], 2)}`);
+    console.log(`points sd: NEVER ${f(sd(never), 1)}, THRESH ${f(sd(T), 1)} · mean banked pot ${f(sum(T, "banked") / Math.max(1, sum(T, "banks")), 1)} · largest tsumo per run: p50 ${pct(big, 0.5)} · p90 ${pct(big, 0.9)} · p99 ${pct(big, 0.99)} · max ${Math.max(...big)} · runs where one tsumo is ≥ half the points: ${f(decided, 3)}`);
+    console.log(`is the tsumo call live? THRESH − (same declare, ride until bust or limit) = ${f(dB[0], 2)} ± ${f(dB[1], 2)} · share of THRESH's banks made by the limit: ${limit ? f(kb[Math.min(limit, 12)] / kt, 3) : "—"}`);
+    console.log(`THRESH answers per banked ride: ${kb.map((v, i) => (v ? `${i === 12 ? "12+" : i}:${f(v / kt, 3)}` : "")).filter(Boolean).join(" ")}`);
+  }
+}
+
+if (EXP === "tritail") {
+  // The draft's triangular pot, for comparison with the doubling runs: how big is a run's largest tsumo?
+  const pct = (xs: number[], p: number) => [...xs].sort((a, b) => a - b)[Math.min(xs.length - 1, Math.floor(p * xs.length))];
+  for (const skill of [0.95, 0.85]) {
+    const R: Rules = { stake: 1, cap: Infinity, lock: true, side: true };
+    const T = evaluate({ name: "THRESH q≥0.55 myopic×1", declare: (x) => x.q >= 0.55, bank: myopicBank(1, R) }, skill, R, RUNS, {}, 50000);
+    const big = T.map((s) => s.maxBank).filter((m) => m > 0);
+    const decided = T.filter((s) => s.points > 0 && s.maxBank >= s.points / 2).length / T.length;
+    console.log(`triangular · lock true · skill ${skill} · THRESH q≥0.55 myopic×1 · seeds 50000+ (${RUNS} runs): points ${f(sum(T, "points") / T.length, 2)} · mean banked pot ${f(sum(T, "banked") / Math.max(1, sum(T, "banks")), 1)} · runs with a tsumo ${f(big.length / T.length, 3)} · largest tsumo per run: p50 ${pct(big, 0.5)} · p90 ${pct(big, 0.9)} · p99 ${pct(big, 0.99)} · max ${Math.max(...big)} · runs where one tsumo is ≥ half the points: ${f(decided, 3)}`);
+  }
+}
+
+if (EXP === "trace") {
+  // trace <runs> <seed>: one policy, printed as JSON lines for replay-trace.ts to replay on the shipped reducer.
+  const R: Rules = { stake: 1, cap: Infinity, lock: true, side: true, double: true, limit: 5 };
+  const pol = families(R).find((p) => p.name === "THRESH q≥0.5 myopic×1")!;
+  const seed0 = Number(process.argv[5] ?? 90000);
+  for (let i = 0; i < RUNS; i++) {
+    playRun(seed0 + i, 0.95, R, pol, { trace: (line) => console.log(JSON.stringify({ run: i, ...line })) });
   }
 }

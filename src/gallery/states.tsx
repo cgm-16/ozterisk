@@ -3,10 +3,17 @@ import { GameOverScreen } from "../components/GameOverScreen/GameOverScreen";
 import { GameScreen } from "../components/GameScreen/GameScreen";
 import { LanguageToggle } from "../components/LanguageToggle/LanguageToggle";
 import { TitleScreen } from "../components/TitleScreen/TitleScreen";
-import { CLASSIC_FLOOR, CLASSIC_SEAL_EVERY, CLASSIC_START_CAPACITY } from "../game/balance";
+import {
+  CLASSIC_FLOOR,
+  CLASSIC_SEAL_EVERY,
+  CLASSIC_START_CAPACITY,
+  RIICHI_RIDE_LIMIT,
+  RIICHI_STAKE,
+} from "../game/balance";
 import { createInitialInventory, sortTiles } from "../game/factories";
 import { gameReducer } from "../game/gameReducer";
-import type { GamePhase, GameState, Tile } from "../game/types";
+import { getRiichiPot } from "../game/selectors";
+import type { GamePhase, GameState, RiichiState, Tile } from "../game/types";
 import { getShareStats, type ShareDependencies } from "../services/sharing";
 import {
   makeAnsweringState,
@@ -15,6 +22,7 @@ import {
   makeFaceTile,
   makeGameOverState,
   makeNbrTile,
+  makeRiichiState,
   makeTile,
   sequentialIds,
 } from "../test/fixtures";
@@ -325,11 +333,100 @@ const FEEDBACK_INCORRECT_FACE_STATE = gameReducer(
   { type: "SUBMIT_INCORRECT" },
 );
 
+// Riichi (spec §7): Endless's table with the strip, and Points where Score
+// stood. Every pot and stake is the dials', so a stake-3 build draws its own.
+// The rides sit one answer short of the limit, where the strip and Tsumo carry
+// the widest figures the stake allows, which is the case the layout check reads.
+const RIICHI_LONGEST_RIDE = {
+  answers: RIICHI_RIDE_LIMIT - 1,
+  pot: getRiichiPot(RIICHI_RIDE_LIMIT - 1),
+};
+
+// The same hand and equation, so the strip is the only difference between them.
+const RIICHI_ANSWERING_STATE = makeRiichiState(ANSWERING_BASE_STATE, { points: RIICHI_STAKE + 1 });
+const RIICHI_ANSWERING_RIDE_STATE = makeRiichiState(ANSWERING_BASE_STATE, {
+  points: RIICHI_STAKE + 1,
+  ride: RIICHI_LONGEST_RIDE,
+});
+
+// A round of a run that has answered `earned` rounds correctly, answering
+// 3 x 3. submitCorrectly plays it, so the HUD's figures are the reducer's.
+function riichiRound(earned: number, inventory: Tile[], riichi: Partial<RiichiState>): GameState {
+  return makeRiichiState(
+    makeAnsweringState(makeEquation(3, 3), {
+      inventory,
+      score: earned,
+      round: earned + 1,
+      totalRounds: earned,
+      currentStreak: earned,
+      longestStreak: earned,
+    }),
+    riichi,
+  );
+}
+
+// Nine tiles, 1 to 9: the 9 is spent and two rewards fill the rack without an
+// overflow, and in a ride without the lock, so the feedback offers its call.
+const RIICHI_NINE_TILES = createInitialInventory(sequentialIds()).slice(1);
+const RIICHI_REWARDS = [makeTile(0, "reward-0"), makeTile(4, "reward-1")];
+
+// The answer that earns the stake.
+const RIICHI_FEEDBACK_DECLARE_STATE = submitCorrectly(
+  riichiRound(RIICHI_STAKE - 1, RIICHI_NINE_TILES, { points: RIICHI_STAKE - 1 }),
+  ["tile-9"],
+  RIICHI_REWARDS,
+);
+
+// Declared on the stake, then ridden to one answer short of the limit.
+const RIICHI_FEEDBACK_TSUMO_STATE = submitCorrectly(
+  riichiRound(RIICHI_STAKE + RIICHI_RIDE_LIMIT - 2, RIICHI_NINE_TILES, {
+    points: RIICHI_RIDE_LIMIT - 2,
+    ride: { answers: RIICHI_RIDE_LIMIT - 2, pot: getRiichiPot(RIICHI_RIDE_LIMIT - 2) },
+  }),
+  ["tile-9"],
+  RIICHI_REWARDS,
+);
+
+// One answer into a ride, from a full hand: the lock drops the newest arrival
+// on the rail, and the ride is still short of its limit, so Tsumo is offered.
+const RIICHI_FEEDBACK_LOCKED_STATE = submitCorrectly(
+  riichiRound(RIICHI_STAKE + 1, createInitialInventory(sequentialIds()), {
+    points: 1,
+    ride: { answers: 1, pot: getRiichiPot(1) },
+  }),
+  ["tile-9"],
+  [makeTile(0, "reward-0"), makeTile(1, "reward-1")],
+);
+
+// A miss two answers into a ride loses the pot and the stick, and the points
+// left cover the stake, so Riichi is offered again.
+const RIICHI_FEEDBACK_BUST_STATE = gameReducer(
+  makeRiichiState(INCORRECT_FULL_STATE, {
+    points: RIICHI_STAKE,
+    ride: { answers: 2, pot: getRiichiPot(2) },
+  }),
+  { type: "SUBMIT_INCORRECT" },
+);
+
+// The answer that earns the stake, from a full hand: outside a ride it
+// overflows as Endless's does, and the call is offered beside the discard.
+const RIICHI_OVERFLOW_DECLARE_STATE = submitCorrectly(
+  riichiRound(RIICHI_STAKE - 1, createInitialInventory(sequentialIds()), { points: RIICHI_STAKE - 1 }),
+  ["tile-9"],
+  [makeTile(0, "reward-0"), makeTile(1, "reward-1")],
+);
+
 const FACE_BOARD_NOTE =
   "Every face kind in every Tile state, the digit tile first for comparison, then the compact size. A face's states are the digit's exactly (§1.12); the gold inlay alone marks it as special. Check that no glyph touches the inlay.";
 
 
 const GAME_OVER_STATE = makeGameOverState(makeEquation(7, 8));
+
+// A best tsumo of a three-answer ride.
+const GAME_OVER_RIICHI_STATE = makeRiichiState(makeGameOverState(makeEquation(7, 8)), {
+  points: 14,
+  bestTsumo: getRiichiPot(3),
+});
 
 const RESOLVING_SHARE_DEPENDENCIES: ShareDependencies = {
   writeClipboard: async () => {},
@@ -406,6 +503,16 @@ export const GALLERY_STATES: Record<GamePhase | "interaction", GalleryEntry[]> =
       label: "Answering — a depleted rack",
       render: () => renderGameScreen(ANSWERING_DEPLETED_STATE),
     },
+    {
+      id: "riichi-answering",
+      label: "Riichi — answering, not declared",
+      render: () => renderGameScreen(RIICHI_ANSWERING_STATE),
+    },
+    {
+      id: "riichi-answering-ride",
+      label: "Riichi — answering in a ride",
+      render: () => renderGameScreen(RIICHI_ANSWERING_RIDE_STATE),
+    },
   ],
   feedback: [
     {
@@ -443,6 +550,26 @@ export const GALLERY_STATES: Record<GamePhase | "interaction", GalleryEntry[]> =
       label: "Feedback — correct at streak 8 (third ring, the burst)",
       render: () => renderGameScreen(FEEDBACK_STREAK_8_STATE),
     },
+    {
+      id: "riichi-feedback-declare",
+      label: "Riichi — feedback, Riichi offered",
+      render: () => renderGameScreen(RIICHI_FEEDBACK_DECLARE_STATE),
+    },
+    {
+      id: "riichi-feedback-tsumo",
+      label: "Riichi — feedback, Tsumo offered",
+      render: () => renderGameScreen(RIICHI_FEEDBACK_TSUMO_STATE),
+    },
+    {
+      id: "riichi-feedback-locked",
+      label: "Riichi — feedback after a lock drop",
+      render: () => renderGameScreen(RIICHI_FEEDBACK_LOCKED_STATE),
+    },
+    {
+      id: "riichi-feedback-bust",
+      label: "Riichi — feedback after a bust",
+      render: () => renderGameScreen(RIICHI_FEEDBACK_BUST_STATE),
+    },
   ],
   overflow: [
     {
@@ -460,6 +587,11 @@ export const GALLERY_STATES: Record<GamePhase | "interaction", GalleryEntry[]> =
       label: "Overflow — a tile marked for discard",
       render: () => renderGameScreen(OVERFLOW_MARKED_STATE),
     },
+    {
+      id: "riichi-overflow-declare",
+      label: "Riichi — overflow, Riichi offered",
+      render: () => renderGameScreen(RIICHI_OVERFLOW_DECLARE_STATE),
+    },
   ],
   gameOver: [
     {
@@ -471,6 +603,11 @@ export const GALLERY_STATES: Record<GamePhase | "interaction", GalleryEntry[]> =
       id: "game-over-classic-win",
       label: "Game over — Classic, run complete",
       render: () => renderGameOverScreen(GAME_OVER_CLASSIC_WIN_STATE, RESOLVING_SHARE_DEPENDENCIES),
+    },
+    {
+      id: "riichi-game-over",
+      label: "Riichi — game over",
+      render: () => renderGameOverScreen(GAME_OVER_RIICHI_STATE, RESOLVING_SHARE_DEPENDENCIES),
     },
     {
       id: "game-over-copy-succeeded",

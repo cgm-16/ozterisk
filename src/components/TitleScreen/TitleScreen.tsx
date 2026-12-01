@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { RIICHI_STAKE } from "../../game/balance";
 import type { GameMode } from "../../game/types";
 import { ActionButton } from "../ActionButton/ActionButton";
 import { LanguageToggle } from "../LanguageToggle/LanguageToggle";
@@ -10,7 +11,7 @@ export interface TitleScreenProps {
   onStart(mode: GameMode): void;
 }
 
-const MODES = ["endless", "classic"] as const;
+const MODES = ["endless", "classic", "riichi"] as const;
 
 /**
  * The four material rules, in the design's reading order. Each swatch is the
@@ -28,7 +29,7 @@ const MATERIAL_RULES: { swatch: string; topic: keyof MessageTree["howToPlay"] }[
 
 /** Topics play never teaches on its own. Keyboard controls lead: it is the one
     of the four that no amount of playing reveals. */
-const MORE_TOPICS = ["keyboard", "selecting", "slots", "progress", "classic"] as const;
+const MORE_TOPICS = ["keyboard", "selecting", "slots", "progress", "classic", "riichi"] as const;
 
 export function TitleScreen({ onStart }: TitleScreenProps) {
   const { t } = useI18n();
@@ -65,7 +66,8 @@ export function TitleScreen({ onStart }: TitleScreenProps) {
         <summary className={styles.summaryLabel}>{t("title.more")}</summary>
         <ul className={styles.rules}>
           {MORE_TOPICS.map((topic) => (
-            <li key={topic}>{t(`howToPlay.${topic}`)}</li>
+            // Only Riichi's topic has a placeholder; its stake comes from the dial.
+            <li key={topic}>{t(`howToPlay.${topic}`, { stake: RIICHI_STAKE })}</li>
           ))}
         </ul>
       </details>

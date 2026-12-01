@@ -1,12 +1,16 @@
-import type { Equation, GameAction, GameMode, GameState, Tile } from "./types";
+import type { Equation, GameAction, GameMode, GameState, RiichiState, RoundResult, Tile } from "./types";
+import { RIICHI_RIDE_LIMIT, RIICHI_STAKE } from "./balance";
 import { sortTiles } from "./factories";
 import {
   answerMatches,
   canAttemptEquation,
+  canCallTsumo,
+  canDeclareRiichi,
   constructAnswer,
   getAnswerLength,
   getOverflowCount,
   getRewardCount,
+  getRiichiGain,
   isAtClassicFloor,
 } from "./selectors";
 
@@ -26,6 +30,20 @@ function freshRunState(mode: GameMode, equation: Equation, inventory: Tile[]): G
     currentStreak: 0,
     longestStreak: 0,
     lastResult: null,
+    ...(mode === "riichi" && { riichi: { points: 0, bestTsumo: 0, ride: null } }),
+  };
+}
+
+// Pays out a ride: its pot and the stake back, and the best Tsumo so far.
+function bankRide(riichi: RiichiState, byLimit: boolean) {
+  const pot = riichi.ride?.pot ?? 0;
+  return {
+    riichi: {
+      points: riichi.points + pot + RIICHI_STAKE,
+      bestTsumo: Math.max(riichi.bestTsumo, pot),
+      ride: null,
+    },
+    banked: { pot, byLimit },
   };
 }
 
@@ -84,11 +102,26 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
       // arrival order, and perch on the rail — sorting first would always perch
       // the highest digits (§1.5 step 7).
       const fits = arrived.length - overflowCount;
-      const nextInventory = [...sortTiles(arrived.slice(0, fits)), ...arrived.slice(fits)];
+      const ledger = state.riichi;
+      const ride = ledger?.ride ?? null;
+      // The lock: a ride drops the newest arrival itself, so no overflow opens.
+      const locked = ride !== null && overflowCount > 0;
+      const nextInventory = locked
+        ? sortTiles(arrived.slice(0, fits))
+        : [...sortTiles(arrived.slice(0, fits)), ...arrived.slice(fits)];
+      let nextRiichi = ledger && {
+        ...ledger,
+        points: ledger.points + 1,
+        ride: ride && { answers: ride.answers + 1, pot: ride.pot + getRiichiGain(ride.answers + 1) },
+      };
+      let banked: RoundResult["banked"];
+      if (nextRiichi?.ride?.answers === RIICHI_RIDE_LIMIT) {
+        ({ riichi: nextRiichi, banked } = bankRide(nextRiichi, true));
+      }
 
       return {
         ...state,
-        phase: overflowCount > 0 ? "overflow" : "feedback",
+        phase: overflowCount > 0 && !locked ? "overflow" : "feedback",
         inventory: nextInventory,
         selectedTiles: [],
         score: state.score + 1,
@@ -101,7 +134,11 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
           correctValue: state.equation.product,
           submittedTiles: state.selectedTiles,
           rewardTileIds: action.rewardTiles.map((tile) => tile.id),
+          ...(banked && { banked }),
+          // An Endless-rules overflow is exactly one tile, so one arrival is past capacity.
+          ...(locked && { lockedDiscard: arrived[fits] }),
         },
+        ...(nextRiichi && { riichi: nextRiichi }),
       };
     }
 
@@ -123,7 +160,9 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
           correctValue: state.equation.product,
           submittedTiles: state.selectedTiles,
           rewardTileIds: [],
+          ...(state.riichi?.ride && { bust: { pot: state.riichi.ride.pot } }),
         },
+        ...(state.riichi && { riichi: { ...state.riichi, ride: null } }),
       };
     }
 
@@ -187,6 +226,24 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
     case "RESTART_RUN":
       if (state.phase !== "gameOver") return state;
       return freshRunState(state.mode, action.equation, action.inventory);
+
+    case "DECLARE_RIICHI": {
+      if (!canDeclareRiichi(state) || !state.riichi) return state;
+      return {
+        ...state,
+        riichi: {
+          ...state.riichi,
+          points: state.riichi.points - RIICHI_STAKE,
+          ride: { answers: 0, pot: 0 },
+        },
+      };
+    }
+
+    case "CALL_TSUMO": {
+      if (!canCallTsumo(state) || !state.riichi || !state.lastResult) return state;
+      const { riichi, banked } = bankRide(state.riichi, false);
+      return { ...state, riichi, lastResult: { ...state.lastResult, banked } };
+    }
 
     case "CLEAR_SELECTION": {
       if (state.phase !== "answering") return state;

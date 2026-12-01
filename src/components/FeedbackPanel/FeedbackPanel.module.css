@@ -44,6 +44,14 @@
   color: var(--state-incorrect);
 }
 
+/* Riichi's lines. An empty one still holds a line's height, which is what lets
+   the Tsumo line's place be reserved before its press. */
+.line {
+  /* 1.5 is body's line-height (global.css); browsers without lh use it. */
+  min-height: 1.5em;
+  min-height: 1lh;
+}
+
 /* §1.14's result.rewards. Gold rather than the caption grey .submitted takes,
    so the line groups with the arrivals it counts. Same pair the badge below
    measures at 7.87:1 on --surface-surround, and this line is body size rather

@@ -1,0 +1,4 @@
+{"run":1,"round":1,"stake":1,"rack":"0123456789","points":0,"ride":{"answers":0,"pot":0},"event":"correct","choice":"declare"}
+{"run":1,"round":2,"stake":1,"rack":"0123456789","points":0,"ride":null,"event":"bust","choice":"none"}
+{"run":1,"round":3,"stake":1,"rack":"0123456789","points":0,"ride":{"answers":0,"pot":0},"event":"correct","choice":"declare"}
+{"run":1,"round":4,"stake":1,"rack":"12","points":1,"ride":null,"event":"bust","choice":"pass"}

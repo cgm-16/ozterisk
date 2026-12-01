@@ -1,6 +1,13 @@
 import { useEffect } from "react";
 import type { Digit, GameAction, GameState, Tile } from "../game/types";
-import { getAnswerLength, getOverflowCount, isSubmissionReady, tileDigits } from "../game/selectors";
+import {
+  canCallTsumo,
+  canDeclareRiichi,
+  getAnswerLength,
+  getOverflowCount,
+  isSubmissionReady,
+  tileDigits,
+} from "../game/selectors";
 
 const DIGIT_KEY_PATTERN = /^[0-9]$/;
 
@@ -8,6 +15,12 @@ const DIGIT_KEY_PATTERN = /^[0-9]$/;
 // HTML rather than of this screen's current markup, so it names the whole set
 // and not only the buttons that happen to be mounted today.
 const ENTER_ACTIVATES = "a[href], button, input, select, textarea";
+
+// By value or by physical position, as App's R is: a Korean IME hands the
+// keydown a jamo, and only event.code still names the key.
+function isLetterKey(event: KeyboardEvent, letter: "d" | "t"): boolean {
+  return event.key.toLowerCase() === letter || event.code === `Key${letter.toUpperCase()}`;
+}
 
 // The face with the smallest set holding the digit; the strict `<` keeps the
 // leftmost in rack order on a tie (§1.4a).
@@ -47,6 +60,20 @@ export function useGameKeyboard({ state, dispatch, onSubmit, onNextRound }: UseG
       // this defers to reaches the same callback through its own onClick.
       if (event.key === "Enter" && event.target instanceof Element && event.target.matches(ENTER_ACTIVATES))
         return;
+
+      // Riichi's two calls, each where its button is: D declares, T banks. Two
+      // keys rather than one that changes meaning, so a double press cannot
+      // declare and then bank.
+      if (!event.repeat && isLetterKey(event, "d") && canDeclareRiichi(state)) {
+        event.preventDefault();
+        dispatch({ type: "DECLARE_RIICHI" });
+        return;
+      }
+      if (!event.repeat && isLetterKey(event, "t") && canCallTsumo(state)) {
+        event.preventDefault();
+        dispatch({ type: "CALL_TSUMO" });
+        return;
+      }
 
       if (state.phase === "answering") {
         if (DIGIT_KEY_PATTERN.test(event.key)) {

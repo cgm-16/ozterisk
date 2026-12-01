@@ -1,4 +1,12 @@
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+import {
+  useEffect,
+  useImperativeHandle,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type Ref,
+} from "react";
 import type { Tile as TileModel } from "../../game/types";
 import { useI18n } from "../../i18n/I18nContext";
 import { Tile } from "../Tile/Tile";
@@ -37,6 +45,15 @@ export interface TileInventoryProps {
   onTile(tileId: string): void;
   /** Called once a discard's departing tiles have all finished leaving. */
   onSettled?(): void;
+  /** Scrolls the rack into view once each time this turns true, as a discard
+   * does (§1.12). Riichi sets it while feedback offers a call. */
+  reveal?: boolean;
+  /** A tile that arrived and was dropped in the same transition (Riichi's
+   * lock). Drawn once on the rail, leaving by 8c; never seated or counted. */
+  lockedDrop?: TileModel;
+  /** The rack's container, for a caller that moves focus onto it. Given one,
+   * the rack takes focus from script and stays out of the tab order. */
+  ref?: Ref<HTMLDivElement | null>;
 }
 
 /** Removes M6·1's inline frame, which would otherwise outrank a class's animation. */
@@ -57,6 +74,9 @@ export function TileInventory({
   drawnCapacity = capacity,
   onTile,
   onSettled,
+  reveal = false,
+  lockedDrop,
+  ref,
 }: TileInventoryProps) {
   const { t } = useI18n();
   const [departure, setDeparture] = useState<Departure | null>(null);
@@ -122,7 +142,16 @@ export function TileInventory({
     }
     return drops;
   };
+  // The locked drop is not part of any discard: it keeps its own retired id, so
+  // a rerender with the same tile does not replay the exit, and it never
+  // reaches `departure`, `settled` or onSettled.
+  const [retiredDrop, setRetiredDrop] = useState<string | null>(null);
+  const drawnDrop = lockedDrop !== undefined && lockedDrop.id !== retiredDrop ? lockedDrop : null;
   const retire = (tileId: string) => {
+    if (tileId === lockedDrop?.id) {
+      setRetiredDrop(tileId);
+      return;
+    }
     const drops = measureDrops();
     setDeparture((current) => {
       if (current === null) return current;
@@ -148,13 +177,15 @@ export function TileInventory({
     if (settled) onSettledRef.current?.();
   }, [settled]);
   const rackRef = useRef<HTMLDivElement>(null);
+  useImperativeHandle<HTMLDivElement | null, HTMLDivElement | null>(ref, () => rackRef.current, []);
   // A discard starts below the fold on most phones. One instant scroll brings
   // the rack's bottom on screen, and the prompt and rail above it come too;
-  // it does nothing when the rack is already in view (§1.12).
-  const discarding = mode === "discard";
+  // it does nothing when the rack is already in view (§1.12). A Riichi call in
+  // feedback is about the rack too, and its controls sit just above it.
+  const revealing = mode === "discard" || reveal;
   useEffect(() => {
-    if (discarding) rackRef.current?.scrollIntoView({ block: "nearest", behavior: "instant" });
-  }, [discarding]);
+    if (revealing) rackRef.current?.scrollIntoView({ block: "nearest", behavior: "instant" });
+  }, [revealing]);
   // The native cancel listener below is bound once; these carry it the
   // current render's handlers, whose measurement reads the current hand.
   const retireRef = useRef(retire);
@@ -368,14 +399,20 @@ export function TileInventory({
   };
 
   return (
-    <div ref={rackRef} className={styles.rack} data-size={tier?.size}>
+    <div ref={rackRef} className={styles.rack} data-size={tier?.size} tabIndex={ref ? -1 : undefined}
+      // Space on the focused rack would page-scroll; only the rack itself, not a tile in it.
+      onKeyDown={ref ? (event) => { if (event.key === " " && event.target === event.currentTarget) event.preventDefault(); } : undefined}
+    >
       {/* The rail is in flow above the tray, and 8a·2's offsets were measured
           with it there. It stays, empty and one tile high, until the last
           dropping tile lands: gone with the fall, it would lift every seat by
-          its height mid-drop and start the tile that far above its perch. */}
-      {(perched.length > 0 || dropping.size > 0) && (
+          its height mid-drop and start the tile that far above its perch. The
+          lock's drop keeps it for as long as the result holds the tile, so it
+          collapses with the round change and not under a waiting player. */}
+      {(perched.length > 0 || dropping.size > 0 || lockedDrop !== undefined) && (
         <div className={`${styles.rail}${tier ? ` ${styles.railOverTray}` : ""}`}>
           {perched.map((tile) => renderTile(tile, null))}
+          {drawnDrop && renderTile(drawnDrop, null)}
         </div>
       )}
       <div className={`${styles.inventory}${tier ? ` ${styles.tray}` : ""}`}>

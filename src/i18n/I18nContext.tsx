@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import type { Language } from "../game/types";
 import { loadKoreanFont as loadKoreanFontDefault } from "./koreanFont";
+import { interpolate } from "./interpolate";
 import { messages } from "./messages";
 import { getInitialLanguage, saveLanguage } from "./storage";
 import type { I18nProviderProps, I18nValue, TranslationKey } from "./types";
@@ -26,13 +27,6 @@ function resolveTemplate(language: Language, key: TranslationKey): string {
   }
 
   return node;
-}
-
-function interpolate(template: string, values?: Record<string, string | number>): string {
-  if (!values) return template;
-  return template.replace(/\{(\w+)\}/g, (match, token: string) =>
-    Object.prototype.hasOwnProperty.call(values, token) ? String(values[token]) : match,
-  );
 }
 
 export function I18nProvider({

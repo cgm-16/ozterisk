@@ -87,6 +87,7 @@ describe("gallery catalogue", () => {
     "overflow-required-1": 2,
     "overflow-required-2": 3,
     "overflow-marked": 3,
+    "riichi-overflow-declare": 2,
   };
 
   it("badges exactly as many overflow-tray tiles New as each entry's reward count", () => {

@@ -1,22 +1,33 @@
 import { describe, expect, it } from "vitest";
-import type { Digit, GameAction, GameState } from "./types";
+import type { Digit, GameAction, GameState, RiichiState } from "./types";
 import { gameReducer } from "./gameReducer";
 import { createInitialInventory, createTitleState, sortTiles } from "./factories";
 import {
   getAnswerLength,
   getCapacity,
   getOverflowCount,
+  canCallTsumo,
+  canDeclareRiichi,
   getRewardCount,
+  getRiichiPot,
   isClassicWin,
   tileDigits,
 } from "./selectors";
-import { CLASSIC_FLOOR, CLASSIC_SEAL_EVERY, CLASSIC_START_CAPACITY } from "./balance";
+import {
+  CLASSIC_FLOOR,
+  CLASSIC_SEAL_EVERY,
+  CLASSIC_START_CAPACITY,
+  RIICHI_RIDE_LIMIT,
+  RIICHI_STAKE,
+} from "./balance";
 import {
   makeAnsweringState,
   makeEquation,
   makeFaceTile,
   makeFeedbackState,
+  makeGameOverState,
   makeOverflowState,
+  makeRiichiState,
   makeTile,
   sequentialIds,
 } from "../test/fixtures";
@@ -1121,5 +1132,204 @@ describe("face tiles in a submission", () => {
     expect(
       gameReducer(state, { type: "SUBMIT_CORRECT", rewardTiles: [makeTile(2, "r1"), makeTile(4, "r2"), makeTile(6, "r3")] }),
     ).toBe(state);
+  });
+});
+
+describe("Riichi", () => {
+  const S = RIICHI_STAKE;
+  const pot = getRiichiPot;
+  const eq = makeEquation(1, 1);
+  const spare = (count: number, prefix = "spare") =>
+    Array.from({ length: count }, (_, i) => makeTile(((i % 8) + 2) as Digit, `${prefix}-${i}`));
+  const rewards = (tag: string) => [makeTile(1, `${tag}-a`), makeTile(2, `${tag}-b`)];
+  // Answering 1 x 1 with the spent tile already selected; `held` tiles stay in the hand.
+  const answering = (held: number, riichi: Partial<RiichiState>) =>
+    makeRiichiState(
+      makeAnsweringState(eq, { inventory: spare(held), selectedTiles: [makeTile(1, "one")] }),
+      riichi,
+    );
+  const correct = (state: GameState, tag = "r") =>
+    gameReducer(state, { type: "SUBMIT_CORRECT", rewardTiles: rewards(tag) });
+
+  describe("run start", () => {
+    const inventory = createInitialInventory(sequentialIds());
+
+    it("starts a Riichi run with a fresh ledger, and an Endless run with none", () => {
+      const riichi = gameReducer(createTitleState(), { type: "START_RUN", mode: "riichi", equation: eq, inventory });
+      expect(riichi.riichi).toEqual({ points: 0, bestTsumo: 0, ride: null });
+      const endless = gameReducer(createTitleState(), { type: "START_RUN", mode: "endless", equation: eq, inventory });
+      expect(endless.riichi).toBeUndefined();
+    });
+
+    it("restarts with a fresh ledger", () => {
+      const over = makeRiichiState(makeGameOverState(eq), { points: 9, bestTsumo: 7, ride: null });
+      const next = gameReducer(over, { type: "RESTART_RUN", equation: eq, inventory });
+      expect(next.riichi).toEqual({ points: 0, bestTsumo: 0, ride: null });
+    });
+  });
+
+  describe("DECLARE_RIICHI", () => {
+    it("pays the stake and starts a ride, leaving the feedback as it was", () => {
+      const state = makeRiichiState(makeFeedbackState(eq), { points: S });
+      const next = gameReducer(state, { type: "DECLARE_RIICHI" });
+      expect(next.riichi).toEqual({ points: 0, bestTsumo: 0, ride: { answers: 0, pot: 0 } });
+      expect(next.phase).toBe("feedback");
+      expect(next.inventory).toBe(state.inventory);
+      expect(next.lastResult).toBe(state.lastResult);
+    });
+
+    it("is refused without the stake and in Endless", () => {
+      const poor = makeRiichiState(makeFeedbackState(eq), { points: S - 1 });
+      expect(gameReducer(poor, { type: "DECLARE_RIICHI" })).toBe(poor);
+      const endless = makeFeedbackState(eq);
+      expect(gameReducer(endless, { type: "DECLARE_RIICHI" })).toBe(endless);
+    });
+
+    it("declared in overflow, rides on through the discard and offers nothing", () => {
+      const state = makeRiichiState(makeOverflowState(eq), { points: S });
+      const declared = gameReducer(state, { type: "DECLARE_RIICHI" });
+      expect(declared.phase).toBe("overflow");
+      expect(declared.inventory).toBe(state.inventory);
+      const next = gameReducer(declared, { type: "TOGGLE_DISCARD", tileId: state.inventory[0]!.id });
+      expect(next.phase).toBe("feedback");
+      expect(next.lastResult?.discarded).toBe(true);
+      expect(next.riichi?.ride).toEqual({ answers: 0, pot: 0 });
+      expect(canDeclareRiichi(next)).toBe(false);
+      expect(canCallTsumo(next)).toBe(false);
+    });
+  });
+
+  describe("a correct answer", () => {
+    it("earns a point and a score outside a ride", () => {
+      const next = correct(answering(5, { points: 4 }));
+      expect(next.riichi?.points).toBe(5);
+      expect(next.score).toBe(1);
+      expect(next.riichi?.ride).toBeNull();
+    });
+
+    it("grows the pot with each answer of a ride, and earns its point too", () => {
+      let state = makeRiichiState(
+        makeAnsweringState(eq, { inventory: [...spare(4), makeTile(1, "one-0")] }),
+        { points: 0, ride: { answers: 0, pot: 0 } },
+      );
+      for (let k = 1; k <= 4; k++) {
+        const oneId = state.inventory.find((tile) => "digit" in tile && tile.digit === 1)!.id;
+        state = gameReducer(state, { type: "SELECT_TILE", tileId: oneId });
+        state = correct(state, `r${k}`);
+        expect(state.riichi?.ride).toEqual({ answers: k, pot: pot(k) });
+        expect(state.riichi?.points).toBe(k);
+        state = gameReducer(state, { type: "NEXT_ROUND", equation: eq });
+      }
+    });
+
+    it("banks the pot and the stake at the ride limit", () => {
+      const state = answering(5, { points: 6, ride: { answers: RIICHI_RIDE_LIMIT - 1, pot: pot(RIICHI_RIDE_LIMIT - 1) } });
+      const next = correct(state);
+      expect(next.riichi).toEqual({
+        points: 6 + 1 + pot(RIICHI_RIDE_LIMIT) + S,
+        bestTsumo: pot(RIICHI_RIDE_LIMIT),
+        ride: null,
+      });
+      expect(next.lastResult?.banked).toEqual({ pot: pot(RIICHI_RIDE_LIMIT), byLimit: true });
+    });
+
+    it("locks the rail tile instead of opening an overflow while riding", () => {
+      const state = answering(9, { ride: { answers: 0, pot: 0 } });
+      const held = state.inventory;
+      const next = correct(state);
+      expect(next.phase).toBe("feedback");
+      expect(next.inventory).toHaveLength(10);
+      expect(next.lastResult?.lockedDiscard).toEqual({ ...rewards("r")[1]!, isNew: true });
+      expect(next.inventory.map((tile) => tile.id)).not.toContain("r-b");
+      expect(next.lastResult?.discarded).toBeUndefined();
+      expect(next.inventory.map((tile) => tile.id).sort()).toEqual([...held.map((tile) => tile.id), "r-a"].sort());
+    });
+
+    it("overflows as in Endless outside a ride", () => {
+      expect(correct(answering(9, {})).phase).toBe("overflow");
+    });
+
+    it("drops exactly the newest arrival, keeping the rest sorted", () => {
+      const state = answering(9, { ride: { answers: 0, pot: 0 } });
+      const next = correct(state);
+      expect(next.inventory).toEqual(sortTiles([...state.inventory, { ...rewards("r")[0]!, isNew: true }]));
+    });
+
+    it("locks and banks in one transition on the limit answer", () => {
+      const state = answering(9, { ride: { answers: RIICHI_RIDE_LIMIT - 1, pot: pot(RIICHI_RIDE_LIMIT - 1) } });
+      const next = correct(state);
+      expect(next.phase).toBe("feedback");
+      expect(next.lastResult?.lockedDiscard).toEqual({ ...rewards("r")[1]!, isNew: true });
+      expect(next.lastResult?.banked).toEqual({ pot: pot(RIICHI_RIDE_LIMIT), byLimit: true });
+      expect(next.riichi?.ride).toBeNull();
+      expect(canCallTsumo(next)).toBe(false);
+    });
+
+    it("never ends the run: two tiles are always left", () => {
+      const state = answering(0, { ride: { answers: 0, pot: 0 } });
+      const next = gameReducer(correct(state), { type: "NEXT_ROUND", equation: makeEquation(9, 9) });
+      expect(next.phase).toBe("answering");
+    });
+  });
+
+  describe("CALL_TSUMO", () => {
+    const riding = (bestTsumo: number) =>
+      makeRiichiState(makeFeedbackState(eq), { points: 5, bestTsumo, ride: { answers: 2, pot: pot(2) } });
+
+    it("banks the pot and the stake, and keeps the best Tsumo", () => {
+      const next = gameReducer(riding(pot(5)), { type: "CALL_TSUMO" });
+      expect(next.riichi).toEqual({ points: 5 + pot(2) + S, bestTsumo: pot(5), ride: null });
+      expect(next.lastResult?.banked).toEqual({ pot: pot(2), byLimit: false });
+      expect(gameReducer(next, { type: "DECLARE_RIICHI" })).toBe(next);
+      expect(gameReducer(next, { type: "NEXT_ROUND", equation: eq }).lastResult).toBeNull();
+    });
+
+    it("records a new best Tsumo", () => {
+      expect(gameReducer(riding(0), { type: "CALL_TSUMO" }).riichi?.bestTsumo).toBe(pot(2));
+    });
+
+    it("is refused with no answers in the ride", () => {
+      const state = makeRiichiState(makeFeedbackState(eq), { ride: { answers: 0, pot: 0 } });
+      expect(gameReducer(state, { type: "CALL_TSUMO" })).toBe(state);
+    });
+  });
+
+  describe("a miss", () => {
+    it("busts the ride and loses its pot, leaving points as they were", () => {
+      const state = makeRiichiState(
+        makeAnsweringState(eq, { selectedTiles: [makeTile(2, "two")] }),
+        { points: S + 3, ride: { answers: 2, pot: pot(2) } },
+      );
+      const next = gameReducer(state, { type: "SUBMIT_INCORRECT" });
+      expect(next.riichi).toEqual({ points: S + 3, bestTsumo: 0, ride: null });
+      expect(next.lastResult?.bust).toEqual({ pot: pot(2) });
+      expect(canDeclareRiichi(next)).toBe(true);
+    });
+
+    it("busts a ride with no answers for nothing", () => {
+      const state = makeRiichiState(
+        makeAnsweringState(eq, { selectedTiles: [makeTile(2, "two")] }),
+        { ride: { answers: 0, pot: 0 } },
+      );
+      expect(gameReducer(state, { type: "SUBMIT_INCORRECT" }).lastResult?.bust).toEqual({ pot: 0 });
+    });
+  });
+
+  it("keeps points equal to score when the player never declares", () => {
+    let state = makeRiichiState(
+      makeAnsweringState(eq, { inventory: [...spare(4), makeTile(1, "one-0"), makeTile(1, "one-1"), makeTile(1, "one-2")] }),
+    );
+    const play = (digit: Digit, tag: string) => {
+      const id = state.inventory.find((tile) => "digit" in tile && tile.digit === digit)!.id;
+      state = gameReducer(state, { type: "SELECT_TILE", tileId: id });
+      state = digit === 1 ? correct(state, tag) : gameReducer(state, { type: "SUBMIT_INCORRECT" });
+      state = gameReducer(state, { type: "NEXT_ROUND", equation: eq });
+    };
+    play(1, "a");
+    play(1, "b");
+    play(2, "miss");
+    play(1, "c");
+    expect(state.score).toBe(3);
+    expect(state.riichi?.points).toBe(3);
   });
 });

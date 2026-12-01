@@ -10,6 +10,7 @@ import { answerMatches, getCapacity, getRewardCount, isAtClassicFloor } from "..
 import type { GameMode, RandomSource, TileIdFactory } from "../game/types";
 import { getShareStats, type ShareDependencies } from "../services/sharing";
 import styles from "./App.module.css";
+import { usePlaytestLog } from "./usePlaytestLog";
 
 export interface AppDependencies {
   random: RandomSource;
@@ -24,23 +25,26 @@ export interface AppProps {
 
 export function App({ dependencies, shareDependencies }: AppProps) {
   const [state, dispatch] = useReducer(gameReducer, undefined, createTitleState);
+  const playtestLog = usePlaytestLog();
 
   // The opening hand fills the mode's starting capacity (§1.3).
   const handleStart = useCallback(
     (mode: GameMode) => {
       const inventory = createInitialInventory(dependencies.nextTileId, getCapacity(mode, 0));
       const equation = generateKindEquation(dependencies.random, inventory);
+      if (mode === "riichi") playtestLog.startRun();
       dispatch({ type: "START_RUN", mode, equation, inventory });
     },
-    [dependencies],
+    [dependencies, playtestLog],
   );
 
   // RESTART_RUN keeps the run's mode, so the hand is dealt for it too.
   const handleRestart = useCallback(() => {
     const inventory = createInitialInventory(dependencies.nextTileId, getCapacity(state.mode, 0));
     const equation = generateKindEquation(dependencies.random, inventory);
+    if (state.mode === "riichi") playtestLog.startRun();
     dispatch({ type: "RESTART_RUN", equation, inventory });
-  }, [dependencies, state.mode]);
+  }, [dependencies, state.mode, playtestLog]);
 
   const handleSubmit = useCallback(() => {
     // Reducer invariant (§2.5): equation === null only in `title`, and Submit
@@ -61,6 +65,7 @@ export function App({ dependencies, shareDependencies }: AppProps) {
   }, [state.equation, state.selectedTiles, state.mode, state.totalRounds, dependencies]);
 
   const handleNextRound = useCallback(() => {
+    if (state.mode === "riichi") playtestLog.record(state);
     // At the floor the advance ends the run (§1.8 step 0): no equation is drawn,
     // and the current one, never shown again, keeps the reducer's invariant.
     if (isAtClassicFloor(state)) {
@@ -72,7 +77,7 @@ export function App({ dependencies, shareDependencies }: AppProps) {
     // capture here would silently bias equations against the previous round's hand.
     const equation = generateKindEquation(dependencies.random, state.inventory);
     dispatch({ type: "NEXT_ROUND", equation });
-  }, [dependencies, state]);
+  }, [dependencies, state, playtestLog]);
 
   // §1.11: gameOver restarts the run on R, equivalent to Play Again. Enter has
   // no global shortcut in this phase — it destroyed the score screen with the
@@ -128,6 +133,7 @@ export function App({ dependencies, shareDependencies }: AppProps) {
           url={dependencies.gameUrl}
           dependencies={shareDependencies}
           onPlayAgain={handleRestart}
+          playtestLog={state.mode === "riichi" ? playtestLog.text : undefined}
         />
       )}
     </div>

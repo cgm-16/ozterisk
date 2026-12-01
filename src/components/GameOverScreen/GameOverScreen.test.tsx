@@ -122,6 +122,24 @@ describe("GameOverScreen", () => {
     expect(score.compareDocumentPosition(streak) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
+  // Spec §7: Riichi leads with Points and reports its best tsumo; it has no
+  // Score, and its title and reason are Endless's, never Classic's win.
+  it("lists a Riichi run's points, rounds, longest streak and best tsumo, with no score", () => {
+    renderScreen({
+      stats: { mode: "riichi", won: false, points: 14, bestTsumo: 7, score: 20, totalRounds: 9, longestStreak: 4 },
+    });
+
+    expect(screen.getByRole("heading", { name: "Game Over" })).toBeInTheDocument();
+    expect(screen.getByText("Not enough tiles left to answer.")).toBeInTheDocument();
+    expect(screen.queryByText("Score")).not.toBeInTheDocument();
+
+    const labels = Array.from(document.querySelectorAll("dt"), (dt) => dt.textContent);
+    expect(labels).toEqual(["Points", "Rounds played", "Longest streak", "Best tsumo"]);
+    const values = Array.from(document.querySelectorAll("dd"), (dd) => dd.textContent);
+    expect(values).toEqual(["14", "9", "4", "7"]);
+    expect(screen.getByText("Points").nextElementSibling).toHaveClass(styles.primary!);
+  });
+
   // Mirrors the HUD's emphasis guard in App.test.tsx: reading getComputedStyle
   // catches a `.primary` rule that loses the cascade, which a className
   // assertion would not.
@@ -239,6 +257,28 @@ describe("GameOverScreen", () => {
 
     await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Result copied."));
     expect(container.querySelector(`.${styles.chop}`)).toBeInTheDocument();
+  });
+
+  it("renders no Copy playtest log button without playtestLog", () => {
+    renderScreen();
+    expect(screen.queryByRole("button", { name: "Copy playtest log" })).not.toBeInTheDocument();
+  });
+
+  it("renders Copy playtest log after Copy, and a click writes playtestLog's text and reports the copy", async () => {
+    const writeClipboard = vi.fn().mockResolvedValue(undefined);
+    const playtestLog = vi.fn().mockReturnValue("a log line");
+    renderScreen({ dependencies: { writeClipboard }, playtestLog });
+
+    const buttons = screen.getAllByRole("button").map((button) => button.textContent);
+    expect(buttons.indexOf("Copy playtest log")).toBe(buttons.indexOf("Copy Result") + 1);
+    expect(playtestLog).not.toHaveBeenCalled();
+
+    await userEvent.click(screen.getByRole("button", { name: "Copy playtest log" }));
+
+    await waitFor(() => expect(writeClipboard).toHaveBeenCalledTimes(1));
+    expect(playtestLog).toHaveBeenCalledTimes(1);
+    expect(writeClipboard).toHaveBeenCalledWith("a log line");
+    expect(screen.getByRole("status")).toHaveTextContent("Result copied.");
   });
 
   it("shows an inline failure status when the clipboard write rejects", async () => {

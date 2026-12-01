@@ -181,8 +181,8 @@ Copy key: a new section, `playtest.copyLog`, exact text in spec §7.1.
   bust's feedback. It computes q for each record's rack with `coverage.ts`, and
   prints:
   - pooled over every tester, mean q at `declare` and at `pass`, their
-    difference, and `criterion 1 (rack-blind): DROP` when it is under 0.05,
-    else `keep`;
+    difference, and `criterion 1 (rack-blind): DROP` when it is at most
+    0.05, a negative difference included, else `keep`;
   - for each tester with at least two `bust` events, whether they declared
     after their second, and `criterion 2 (busts end the call): DROP` when
     most never did, else `keep`;

@@ -60,8 +60,9 @@ the spec must describe Riichi before the PR can merge.
     (the HUD, the strip, the controls, game over, the title), §1.11 (`D` and
     `T`), §1.17 (one sentence: Riichi's pot is not a difficulty curve, for
     the design's §2 reasons, beside the sentence on Classic's descent).
-  - `ui-i18n.md`: §1.12 (the strip in the screen order, and the feedback
-    scroll beside the discard scroll), §1.14 (the copy, including the
+  - `ui-i18n.md`: §1.12 (the strip in the screen order, the feedback
+    scroll beside the discard scroll, and the held places and focus moves
+    that keep a press from moving the page), §1.14 (the copy, including the
     keyboard line), §1.15 (the Riichi share format).
   - `traceability.md`: rows from R-54 for each new requirement, naming
     T91–T95 and their tests as evidence.
